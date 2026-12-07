@@ -2,38 +2,23 @@
 % Please edit documentation in R/ContrastsPlotter.R
 \name{ContrastsPlotter}
 \alias{ContrastsPlotter}
-\title{plot contrasts}
+\title{Plot contrasts}
 \value{
 An R6 class generator.
 }
 \description{
-plot contrasts
+Volcano plots, MA plots, histograms of p-values and fold changes, score plots and threshold bar plots for a
+table of contrasts with one row per feature and contrast. Obtained from \verb{$get_plotter()} of any contrast object.
 }
 \examples{
-\dontshow{if (requireNamespace("lme4", quietly = TRUE) && requireNamespace("lmerTest", quietly = TRUE)) withAutoprint(\{ # examplesIf}
-
-istar <- sim_lfq_data_peptide_config(Nprot = 20)
-model_name <- "Model"
-modelFunction <-
-  strategy_lmer("abundance  ~ group_ + (1 | peptide_Id) + (1|sample)",
-   model_name = model_name)
-pepIntensity <- istar$data
-config <- istar$config
-
-mod <- build_model(
-  pepIntensity,
-  modelFunction,
-  model_name = model_name,
-  subject_id = config$hierarchy_keys_depth())
-
- Contr <- c("group_A_vs_Ctrl" = "group_A - group_Ctrl",
- "group_B_vs_Ctrl" = "group_B - group_Ctrl"
- )
-contrast <- prolfqua::Contrasts$new(mod,
-  Contr)
-contr <- contrast$get_contrasts()
+istar <- sim_lfq_data(n_proteins = 20)
+lfqdata <- LFQData$new(istar$data, istar$config)
+Contr <- c("group_A_vs_Ctrl" = "group_A - group_Ctrl",
+  "group_B_vs_Ctrl" = "group_B - group_Ctrl")
+fa <- build_contrast_analysis(lfqdata, "~ group_", Contr, method = "lm")
+contr <- fa$get_contrasts()
 cp <- ContrastsPlotter$new(contr,
-  contrast$subject_id,
+  fa$contrast$feature_id,
   volcano = list(list(score = "FDR", thresh = 0.1)),
   histogram = list(list(score = "p.value", breaks = seq(0, 1, by = 0.05)),
                  list(score = "FDR", breaks = seq(0, 1, by = 0.05))),
@@ -54,131 +39,43 @@ stopifnot("plotly" \%in\%   class(cp$ma_plotly(rank=TRUE)))
 res  <- cp$barplot_threshold()
 stopifnot("ggplot" \%in\% class(res$FDR$plot))
 stopifnot("ggplot" \%in\%  class(cp$histogram_diff()))
-\dontshow{\}) # examplesIf}
+
 }
 \seealso{
 Other modelling:
-\code{\link{AnovaExtractor}},
-\code{\link{Contrasts}},
-\code{\link{ContrastsDEqMSFacade}},
-\code{\link{ContrastsDEqMSVoomFacade}},
+\code{\link{ContrastsComparison}},
 \code{\link{ContrastsFacadeBase}},
-\code{\link{ContrastsFirth}},
-\code{\link{ContrastsFirthFacade}},
-\code{\link{ContrastsHurdleFacade}},
-\code{\link{ContrastsHurdleNestedFacade}},
-\code{\link{ContrastsLMFacade}},
-\code{\link{ContrastsLMImputeFacade}},
-\code{\link{ContrastsLimma}},
-\code{\link{ContrastsLimmaFacade}},
-\code{\link{ContrastsLimmaImputeFacade}},
-\code{\link{ContrastsLimmaVoomFacade}},
-\code{\link{ContrastsLimmaVoomImputeFacade}},
-\code{\link{ContrastsLimpaFacade}},
-\code{\link{ContrastsLimpaNestedFacade}},
-\code{\link{ContrastsLmerNestedFacade}},
-\code{\link{ContrastsModerated}},
-\code{\link{ContrastsModeratedDEqMS}},
-\code{\link{ContrastsRLMFacade}},
-\code{\link{ContrastsROPECA}},
-\code{\link{ContrastsROPECANestedFacade}},
-\code{\link{ContrastsROPECAV2}},
-\code{\link{ContrastsROPECAV2NestedFacade}},
-\code{\link{ContrastsRfitFacade}},
-\code{\link{ContrastsRfitImputeFacade}},
-\code{\link{ContrastsTable}},
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=LR_test]{LR_test()}},
-\code{\link{Model}},
-\code{\link{ModelFirth}},
-\code{\link{ModelLimma}},
-\code{\link{StrategyLM}},
-\code{\link{StrategyLimma}},
-\code{\link{StrategyLimpa}},
-\code{\link{StrategyLmer}},
-\code{\link{StrategyLogistf}},
-\code{\link{StrategyRLM}},
-\code{\link{StrategyRfit}},
 \code{\link[=build_contrast_analysis]{build_contrast_analysis()}},
 \code{\link[=build_model]{build_model()}},
-\code{\link[=build_model_glm_protein]{build_model_glm_protein()}},
-\code{\link[=build_model_impute]{build_model_impute()}},
-\code{\link[=build_model_limma]{build_model_limma()}},
-\code{\link[=build_model_limma_impute]{build_model_limma_impute()}},
-\code{\link[=build_model_limma_voom]{build_model_limma_voom()}},
-\code{\link[=build_model_limma_voom_impute]{build_model_limma_voom_impute()}},
-\code{\link[=build_model_limpa]{build_model_limpa()}},
-\code{\link[=build_model_logistf]{build_model_logistf()}},
-\code{\link[=compute_borrowed_variance]{compute_borrowed_variance()}},
-\code{\link[=compute_borrowed_variance_limma]{compute_borrowed_variance_limma()}},
-\code{\link[=compute_contrast]{compute_contrast()}},
-\code{\link[=compute_lmer_contrast]{compute_lmer_contrast()}},
-\code{\link[=df.residual.rfit_prolfqua]{df.residual.rfit_prolfqua()}},
-\code{\link[=get_anova_df]{get_anova_df()}},
-\code{\link[=get_complete_model_fit]{get_complete_model_fit()}},
-\code{\link[=get_p_values_pbeta]{get_p_values_pbeta()}},
-\code{\link[=group_label]{group_label()}},
+\code{\link[=contrasts_table]{contrasts_table()}},
 \code{\link[=impute_from_model]{impute_from_model()}},
-\code{\link[=impute_refit_singular]{impute_refit_singular()}},
-\code{\link[=linfct_from_model]{linfct_from_model()}},
-\code{\link[=linfct_matrix_contrasts]{linfct_matrix_contrasts()}},
 \code{\link[=list_facades]{list_facades()}},
 \code{\link[=lookup_facade]{lookup_facade()}},
 \code{\link[=merge_contrasts_results]{merge_contrasts_results()}},
-\code{\link[=model_analyse]{model_analyse()}},
-\code{\link[=model_summary]{model_summary()}},
-\code{\link[=moderated_p_deqms]{moderated_p_deqms()}},
-\code{\link[=moderated_p_deqms_long]{moderated_p_deqms_long()}},
-\code{\link[=moderated_p_limma]{moderated_p_limma()}},
-\code{\link[=new_imputed_model]{new_imputed_model()}},
-\code{\link[=nobs.rfit_prolfqua]{nobs.rfit_prolfqua()}},
-\code{\link[=pivot_model_contrasts_to_wide]{pivot_model_contrasts_to_wide()}},
+\code{\link[=nested_model_test]{nested_model_test()}},
 \code{\link{prolfqua_analysis_methods}},
-\code{\link[=register_facade]{register_facade()}},
-\code{\link[=sigma.rfit_prolfqua]{sigma.rfit_prolfqua()}},
-\code{\link[=sim_build_models_lm]{sim_build_models_lm()}},
-\code{\link[=sim_build_models_lmer]{sim_build_models_lmer()}},
-\code{\link[=sim_build_models_logistf]{sim_build_models_logistf()}},
-\code{\link[=sim_make_model_lm]{sim_make_model_lm()}},
-\code{\link[=sim_make_model_lmer]{sim_make_model_lmer()}},
-\code{\link[=strategy_limma]{strategy_limma()}},
-\code{\link[=strategy_limpa]{strategy_limpa()}},
-\code{\link[=strategy_logistf]{strategy_logistf()}},
-\code{\link[=summary_ROPECA_median_p_scaled]{summary_ROPECA_median_p_scaled()}},
-\code{\link[=vcov.rfit_prolfqua]{vcov.rfit_prolfqua()}}
+\code{\link[=register_facade]{register_facade()}}
 
 Other plotting:
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=missigness_histogram]{missigness_histogram()}},
-\code{\link[=missingness_per_condition]{missingness_per_condition()}},
-\code{\link[=missingness_per_condition_cumsum]{missingness_per_condition_cumsum()}},
-\code{\link[=plot_estimate]{plot_estimate()}},
-\code{\link[=plot_heatmap]{plot_heatmap()}},
-\code{\link[=plot_heatmap_cor]{plot_heatmap_cor()}},
-\code{\link[=plot_hierarchies_boxplot_df]{plot_hierarchies_boxplot_df()}},
-\code{\link[=plot_hierarchies_line]{plot_hierarchies_line()}},
-\code{\link[=plot_intensity_distribution_violin]{plot_intensity_distribution_violin()}},
-\code{\link[=plot_na_heatmap]{plot_na_heatmap()}},
-\code{\link[=plot_pca]{plot_pca()}},
-\code{\link[=plot_raster]{plot_raster()}},
-\code{\link[=plot_sample_correlation]{plot_sample_correlation()}},
-\code{\link[=upset_interaction_missing_stats]{upset_interaction_missing_stats()}},
-\code{\link[=upset_missing_stats]{upset_missing_stats()}}
+\code{\link[=theme_prolfqua]{theme_prolfqua()}},
+\code{\link[=upset_interaction_missing_stats]{upset_interaction_missing_stats()}}
 }
 \concept{modelling}
 \concept{plotting}
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
-    \item{\code{model_name}}{of column with model name}
+    \item{\code{color}}{name of the colour column}
 
-    \item{\code{subject_id}}{hierarchy key columns}
+    \item{\code{feature_id}}{hierarchy key columns}
 
-    \item{\code{diff}}{column with fold change differences}
+    \item{\code{estimate}}{column with the log2 fold change estimates}
 
     \item{\code{contrast}}{column with contrasts names, default "contrast"}
 
-    \item{\code{group}}{crosstalk group name for linked brushing, default "BB"}
+    \item{\code{crosstalk_group}}{crosstalk group linking the plotly plots (brushing), default "contrast_plots"}
 
     \item{\code{volcano_spec}}{volcano plot specification}
 
@@ -186,9 +83,9 @@ Other plotting:
 
     \item{\code{histogram_spec}}{plot specification}
 
-    \item{\code{fcthresh}}{fold change threshold}
+    \item{\code{fc_threshold}}{log2 fold change threshold}
 
-    \item{\code{avg.abundance}}{name of column containing avg abundance values.}
+    \item{\code{avg_abundance}}{name of column containing avg abundance values.}
   }
   \if{html}{\out{</div>}}
 }
@@ -216,17 +113,23 @@ Other plotting:
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsPlotter$new(
   contrast_df,
-  subject_id,
+  feature_id,
   volcano = list(list(score = "FDR", thresh = 0.1)),
   histogram = list(list(score = "p.value", breaks = seq(0, 1, by = 0.05)), list(score =
     "FDR", breaks = seq(0, 1, by = 0.05))),
   score = list(list(score = "statistic", thresh = NULL)),
-  fcthresh = 1,
-  modelName = "modelName",
-  diff = "diff",
+  fc_threshold = 1,
+  color = "model_name",
+  estimate = "estimate",
   contrast = "contrast",
-  avg.abundance = "avgAbd",
-  group = "BB"
+  avg_abundance = "avg_abundance",
+  crosstalk_group = "contrast_plots",
+  fcthresh,
+  modelName,
+  diff,
+  avg.abundance,
+  group,
+  subject_id
 )}
     \if{html}{\out{</div>}}
   }
@@ -234,20 +137,22 @@ Other plotting:
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{contrast_df}}{frame with contrast data}
-      \item{\code{subject_id}}{columns containing subject Identifier}
+      \item{\code{feature_id}}{columns containing feature Identifier}
       \item{\code{volcano}}{which score to plot and which ablines to add.}
       \item{\code{histogram}}{which scores to plot, each \code{list(score = , breaks = )}; \code{breaks} are the bin
 boundaries passed to \code{ggplot2::geom_histogram()}, e.g. \code{seq(0, 1, by = 0.05)}}
       \item{\code{score}}{score parameters}
-      \item{\code{fcthresh}}{default 1 (log2 FC threshold)}
-      \item{\code{modelName}}{name of the colour column. Defaults to \code{"modelName"};
+      \item{\code{fc_threshold}}{default 1 (log2 FC threshold)}
+      \item{\code{color}}{name of the colour column. Defaults to \code{"model_name"};
 when left at the default and the contrast carries an \code{estimate_type}
 column, that column is used for colouring instead (so observed vs
 imputed/fallback rows stay distinguishable).}
-      \item{\code{diff}}{fold change (difference) diff column}
+      \item{\code{estimate}}{log2 fold change column}
       \item{\code{contrast}}{contrast column}
-      \item{\code{avg.abundance}}{name of column with average abundance}
-      \item{\code{group}}{crosstalk group name for linked brushing, default "BB"}
+      \item{\code{avg_abundance}}{name of column with average abundance}
+      \item{\code{crosstalk_group}}{crosstalk group linking the plotly plots (brushing), default "contrast_plots"}
+      \item{\code{fcthresh, modelName, diff, avg.abundance, group, subject_id}}{deprecated, use \code{fc_threshold}, \code{color},
+\code{estimate}, \code{avg_abundance}, \code{crosstalk_group} and \code{feature_id}}
     }
     \if{html}{\out{</div>}}
   }
@@ -292,7 +197,7 @@ imputed/fallback rows stay distinguishable).}
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsPlotter$volcano(
-  colour = self$model_name,
+  colour = self$color,
   legend = TRUE,
   scales = c("fixed", "free", "free_x", "free_y"),
   min_score = NULL
@@ -321,7 +226,7 @@ observed value in the same score column.}
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsPlotter$volcano_plotly(
-  colour = self$model_name,
+  colour = self$color,
   legend = TRUE,
   scales = c("fixed", "free", "free_x", "free_y"),
   min_score = NULL
@@ -362,8 +267,8 @@ Such systematic effects can be explored using MA-plots.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsPlotter$ma_plot(
-  fc = self$fcthresh,
-  colour = self$model_name,
+  fc = self$fc_threshold,
+  colour = self$color,
   legend = TRUE,
   rank = TRUE
 )}
@@ -392,8 +297,8 @@ Such systematic effects can be explored using MA-plots.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsPlotter$ma_plotly(
-  fc = self$fcthresh,
-  colour = self$model_name,
+  fc = self$fc_threshold,
+  colour = self$color,
   legend = TRUE,
   rank = FALSE
 )}
@@ -421,7 +326,7 @@ Such systematic effects can be explored using MA-plots.
   plot a score against the log2 fc e.g. t-statistic
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{ContrastsPlotter$score_plot(scorespec, colour = self$model_name, legend = TRUE)}
+    \preformatted{ContrastsPlotter$score_plot(scorespec, colour = self$color, legend = TRUE)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{

@@ -1,5 +1,5 @@
 test_that("binomial counts reuse the completed Firth missingness representation", {
-  istar <- sim_lfq_data_peptide_config(Nprot = 12, weight_missing = 1, seed = 5)
+  istar <- sim_lfq_data(level = "peptide", n_proteins = 12, weight_missing = 1, seed = 5)
   lfqdata <- LFQData$new(istar$data, istar$config)
   response <- lfqdata$response()
 
@@ -11,9 +11,8 @@ test_that("binomial counts reuse the completed Firth missingness representation"
 
   counts <- .summarize_detection_counts(prepared)
   grouping <- unique(c(
-    prepared$subject_id(),
+    prepared$feature_id(),
     prepared$sample_name(),
-    prepared$isotope_label(),
     prepared$factor_keys()
   ))
   expected <- prepared$data_long() |>
@@ -34,7 +33,7 @@ test_that("binomial counts reuse the completed Firth missingness representation"
   expect_true(all(counts$detected + counts$undetected == counts$available))
 
   denominator_counts <- counts |>
-    dplyr::group_by(dplyr::across(dplyr::all_of(prepared$subject_id()))) |>
+    dplyr::group_by(dplyr::across(dplyr::all_of(prepared$feature_id()))) |>
     dplyr::summarise(n_available = dplyr::n_distinct(.data$available), .groups = "drop")
   expect_true(all(denominator_counts$n_available == 1L))
 })
@@ -69,7 +68,7 @@ test_that("strategy_binomial matches an independent quasibinomial fit", {
     nrow = 1,
     dimnames = list("B_vs_A", names(stats::coef(fit)))
   )
-  contrast <- compute_contrast(fit, linfct)
+  contrast <- .compute_estimable_contrast(fit, linfct)
   expect_equal(contrast$estimate, unname(stats::coef(fit)[["group_B"]]))
   expect_equal(
     contrast$std.error,
@@ -129,10 +128,8 @@ test_that("strategy_binomial rejects rank-deficient and insufficient-df fits", {
     detected = c(1, 2, 1, 4, 3, 4),
     undetected = 5 - c(1, 2, 1, 4, 3, 4)
   )
-  expect_warning(
-    fit_rank <- strategy_binomial("~ group_ + batch")$model_fun(rank_deficient),
-    "rank-deficient"
-  )
+  fit_rank <- strategy_binomial("~ group_ + batch")$model_fun(rank_deficient)
+  expect_match(fit_rank, "rank-deficient")
   expect_type(fit_rank, "character")
 
   too_small <- data.frame(
@@ -140,10 +137,8 @@ test_that("strategy_binomial rejects rank-deficient and insufficient-df fits", {
     detected = c(1, 2, 4),
     undetected = c(4, 3, 1)
   )
-  expect_warning(
-    fit_small <- strategy_binomial("~ group_")$model_fun(too_small),
-    "residual degrees of freedom"
-  )
+  fit_small <- strategy_binomial("~ group_")$model_fun(too_small)
+  expect_match(fit_small, "residual degrees of freedom")
   expect_type(fit_small, "character")
 
   absent_level <- data.frame(
@@ -151,10 +146,8 @@ test_that("strategy_binomial rejects rank-deficient and insufficient-df fits", {
     detected = c(1, 2, 3, 2),
     undetected = c(4, 3, 2, 3)
   )
-  expect_warning(
-    fit_absent <- strategy_binomial("~ group_")$model_fun(absent_level),
-    "factors with 2 or more levels"
-  )
+  fit_absent <- strategy_binomial("~ group_")$model_fun(absent_level)
+  expect_match(fit_absent, "factors with 2 or more levels")
   expect_type(fit_absent, "character")
 })
 
@@ -164,11 +157,11 @@ test_that("moderated_p_limma applies an optional posterior variance floor", {
     df = rep(6, 5),
     statistic = c(2.1, -1.8, 0.5, 3.0, -2.2),
     std.error = c(0.8 / 2.1, 0.6 / 1.8, 0.2 / 0.5, 1.2 / 3.0, 0.9 / 2.2),
-    diff = c(0.8, -0.6, 0.2, 1.2, -0.9)
+    estimate = c(0.8, -0.6, 0.2, 1.2, -0.9)
   )
 
-  unbounded <- moderated_p_limma(contrast_df)
-  bounded <- moderated_p_limma(contrast_df, variance_floor = 1)
+  unbounded <- .moderated_p_limma(contrast_df)
+  bounded <- .moderated_p_limma(contrast_df, variance_floor = 1)
 
   expect_true(any(unbounded$moderated.var.post < 1))
   expect_true(all(bounded$moderated.var.post >= 1))
@@ -179,9 +172,9 @@ test_that("moderated_p_limma applies an optional posterior variance floor", {
     contrast_df$statistic[bounded_rows] * contrast_df$sigma[bounded_rows]
   )
 
-  unchanged <- moderated_p_limma(contrast_df, variance_floor = NULL)
+  unchanged <- .moderated_p_limma(contrast_df, variance_floor = NULL)
   expect_equal(unchanged, unbounded)
-  expect_error(moderated_p_limma(contrast_df, variance_floor = Inf), "positive number")
+  expect_error(.moderated_p_limma(contrast_df, variance_floor = Inf), "positive number")
 })
 
 test_that("moderated_p_limma variance floor keeps the prior df of rows above the floor", {
@@ -189,12 +182,12 @@ test_that("moderated_p_limma variance floor keeps the prior df of rows above the
     sigma = c(0.20, 1.60, 0.25, 1.80, 1.40, 0.22),
     df = rep(6, 6),
     statistic = c(2.1, -1.8, 0.5, 3.0, -2.2, 1.1),
-    diff = c(0.8, -0.6, 0.2, 1.2, -0.9, 0.4)
+    estimate = c(0.8, -0.6, 0.2, 1.2, -0.9, 0.4)
   )
-  contrast_df$std.error <- contrast_df$diff / contrast_df$statistic
+  contrast_df$std.error <- contrast_df$estimate / contrast_df$statistic
 
-  unbounded <- moderated_p_limma(contrast_df)
-  bounded <- moderated_p_limma(contrast_df, variance_floor = 1)
+  unbounded <- .moderated_p_limma(contrast_df)
+  bounded <- .moderated_p_limma(contrast_df, variance_floor = 1)
   above <- unbounded$moderated.var.post >= 1
   expect_true(any(above) && any(!above))
 
@@ -204,7 +197,7 @@ test_that("moderated_p_limma variance floor keeps the prior df of rows above the
 })
 
 test_that("binomial_nested facade reuses generic model and contrast interfaces", {
-  istar <- sim_lfq_data_peptide_config(Nprot = 30, weight_missing = 0.7, seed = 9)
+  istar <- sim_lfq_data(level = "peptide", n_proteins = 30, weight_missing = 0.7, seed = 9)
   lfqdata <- LFQData$new(istar$data, istar$config)
   contrasts <- c("A_vs_Ctrl" = "group_A - group_Ctrl")
 
@@ -219,19 +212,19 @@ test_that("binomial_nested facade reuses generic model and contrast interfaces",
   expect_r6_class(facade$model, "Model")
   expect_r6_class(facade$model$model_strategy, "StrategyBinomial")
   expect_r6_class(facade$contrast, "ContrastsModerated")
-  expect_equal(facade$model$subject_id, lfqdata$subject_id())
+  expect_equal(facade$model$feature_id, lfqdata$feature_id())
   config <- facade$get_config()
-  expect_equal(config$effect_col, "diff")
-  expect_equal(config$avg_abundance_col, "avgAbd")
+  expect_equal(config$effect_col, "estimate")
+  expect_equal(config$avg_abundance_col, "avg_abundance")
   expect_false(config$supports_dea_qc)
 
   result <- facade$get_contrasts()
   expected_columns <- ContrastsInterface$new()$column_description()$column_name
   expect_true(all(expected_columns %in% colnames(result)))
-  expect_setequal(unique(result$modelName), "binomial_nested")
+  expect_setequal(unique(result$model_name), "binomial_nested")
   expect_setequal(unique(result$estimate_type), "observed")
   expect_setequal(unique(result$contrast), names(contrasts))
-  expect_false(anyNA(result$diff))
+  expect_false(anyNA(result$estimate))
 
   inner <- facade$contrast$Contrast$get_contrasts()
   squeezed <- limma::squeezeVar(inner$sigma^2, df = inner$df)
@@ -246,7 +239,7 @@ test_that("binomial_nested facade reuses generic model and contrast interfaces",
   expect_type(facade$model$coef_volcano(), "list")
   expect_type(facade$model$coef_pairs(), "list")
   expect_type(facade$model$anova_histogram(), "list")
-  expect_r6_class(facade$get_Plotter(), "ContrastsPlotter")
+  expect_r6_class(facade$get_plotter(), "ContrastsPlotter")
   expect_s3_class(facade$to_wide(), "data.frame")
   expect_s3_class(facade$get_missing(), "data.frame")
 
@@ -256,7 +249,7 @@ test_that("binomial_nested facade reuses generic model and contrast interfaces",
 })
 
 test_that("binomial_nested supports multifactor contrasts and rejects aggregated input", {
-  istar <- sim_lfq_data_peptide_config(Nprot = 20, weight_missing = 0.8, seed = 11)
+  istar <- sim_lfq_data(level = "peptide", n_proteins = 20, weight_missing = 0.8, seed = 11)
   istar$data <- istar$data |>
     dplyr::mutate(
       Treatment = dplyr::if_else(.data$group_ == "B", "B", "A"),
@@ -281,10 +274,11 @@ test_that("binomial_nested supports multifactor contrasts and rejects aggregated
     binomial_bound = FALSE
   )
   result <- facade$get_contrasts()
-  expect_true(nrow(result) > 0)
+  # one row per protein and contrast
+  expect_equal(nrow(result), dplyr::n_distinct(lfqdata$data_long()$protein_Id) * length(contrasts))
   expect_setequal(unique(result$contrast), names(contrasts))
 
-  protein <- sim_lfq_data_protein_config(Nprot = 10, seed = 4)
+  protein <- sim_lfq_data(n_proteins = 10, seed = 4)
   protein_lfq <- LFQData$new(protein$data, protein$config)
   expect_error(
     ContrastsBinomialNestedFacade$new(protein_lfq, "~ group_", c("A_vs_Ctrl" = "group_A - group_Ctrl")),
@@ -336,15 +330,13 @@ test_that("strategy_binomial_firth matches logistf on the expanded binary rows",
     detected = c(1, 2, 4),
     undetected = c(4, 3, 1)
   )
-  expect_warning(
-    fit_small <- strategy$model_fun(too_small),
-    "residual degrees of freedom"
-  )
+  fit_small <- strategy$model_fun(too_small)
+  expect_match(fit_small, "residual degrees of freedom")
   expect_type(fit_small, "character")
 })
 
 test_that("binomial_firth_nested facade takes its residual df from the samples", {
-  istar <- sim_lfq_data_peptide_config(Nprot = 30, weight_missing = 0.7, seed = 9)
+  istar <- sim_lfq_data(level = "peptide", n_proteins = 30, weight_missing = 0.7, seed = 9)
   lfqdata <- LFQData$new(istar$data, istar$config)
   contrasts <- c("A_vs_Ctrl" = "group_A - group_Ctrl")
 
@@ -363,8 +355,8 @@ test_that("binomial_firth_nested facade takes its residual df from the samples",
   result <- facade$get_contrasts()
   expected_columns <- ContrastsInterface$new()$column_description()$column_name
   expect_true(all(expected_columns %in% colnames(result)))
-  expect_setequal(unique(result$modelName), "binomial_firth_nested")
-  expect_false(anyNA(result$diff))
+  expect_setequal(unique(result$model_name), "binomial_firth_nested")
+  expect_false(anyNA(result$estimate))
   expect_true(all(result$sigma >= 1))
 
   n_samples <- nrow(lfqdata$factors())
@@ -380,7 +372,7 @@ test_that("binomial_firth_nested facade takes its residual df from the samples",
   expect_equal(registry_entry$class, "ContrastsBinomialFirthNestedFacade")
   expect_equal(registry_entry$needs, "nested")
 
-  protein <- sim_lfq_data_protein_config(Nprot = 10, seed = 4)
+  protein <- sim_lfq_data(n_proteins = 10, seed = 4)
   protein_lfq <- LFQData$new(protein$data, protein$config)
   expect_error(
     ContrastsBinomialFirthNestedFacade$new(protein_lfq, "~ group_", contrasts),

@@ -1,7 +1,7 @@
 # Quant-side decoy / contaminant handling on LFQData.
 
 make_lfq_with_prefixes <- function(decoy = character(), cont = character()) {
-  istar <- prolfqua::sim_lfq_data_protein_config(Nprot = 20)
+  istar <- prolfqua::sim_lfq_data(n_proteins = 20)
   data <- istar$data
   config <- istar$config
   top <- config$hierarchy_keys()[1]
@@ -25,7 +25,7 @@ test_that("remove_decoys drops decoy proteins using built-in defaults (no patter
   expect_true(any(prolfqua::is_decoy(unique(s$lfq$data_long()[[s$top]]))))
 })
 
-test_that("decoy_proportion is nr decoy subjects / nr subjects", {
+test_that("decoy_proportion is nr decoy features / nr features", {
   s <- make_lfq_with_prefixes(decoy = 1:4)
   expect_equal(s$lfq$decoy_proportion(), 4 / 20)
   s0 <- make_lfq_with_prefixes()
@@ -50,7 +50,7 @@ test_that("a configured pattern_decoys unions with the defaults", {
 })
 
 test_that("decoy removal propagates from protein to peptide rows", {
-  istar <- prolfqua::sim_lfq_data_peptide_config()
+  istar <- prolfqua::sim_lfq_data(level = "peptide")
   data <- istar$data
   config <- istar$config
   top <- config$hierarchy_keys()[1]

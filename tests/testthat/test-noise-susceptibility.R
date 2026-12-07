@@ -15,8 +15,6 @@ NOISE_WARNINGS <- paste(
   loess_ties_warning,
   single_peptide_warning,
   one_group_warning,
-  partial_na_warning,
-  "Zero sample variances detected",
   sep = "|"
 )
 # limpa estimates protein quantities and weights iteratively; trivial input noise moves its results at ~1e-5.
@@ -33,21 +31,21 @@ NOISE_PACKAGES <- list(
 )
 
 noise_case_input <- function(method, perturb = FALSE) {
-  sim <- sim_lfq_data_peptide_config(Nprot = 20, seed = 42)
+  sim <- sim_lfq_data(level = "peptide", n_proteins = 20, seed = 42)
   data <- sim$data
   if (perturb) {
     response <- sim$config$get_response()
     noise <- withr::with_seed(7, stats::rnorm(nrow(data)))
     data[[response]] <- data[[response]] * (1 + .Machine$double.eps * noise)
   }
-  peptide <- LFQData$new(data, sim$config)$get_Transformer()$log2()$lfq
+  peptide <- LFQData$new(data, sim$config)
   if (method == "limpa") {
-    return(AggregateLimpa$new(peptide, "protein")$aggregate())
+    return(peptide$get_aggregator("limpa", prefix = "protein")$aggregate())
   }
   if (lookup_facade(method)$needs == "nested") {
     return(peptide)
   }
-  peptide$get_Aggregator()$aggregate()
+  peptide$get_aggregator()$aggregate()
 }
 
 noise_case_contrasts <- function(method, perturb = FALSE) {
@@ -67,7 +65,7 @@ noise_case_contrasts <- function(method, perturb = FALSE) {
 }
 
 numeric_result_columns <- function(res) {
-  intersect(c("diff", "std.error", "statistic", "p.value"), names(res))
+  intersect(c("estimate", "std.error", "statistic", "p.value"), names(res))
 }
 
 for (method in names(list_facades())) {

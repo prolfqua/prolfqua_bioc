@@ -7,118 +7,65 @@
 An R6 class generator.
 }
 \description{
-Holds the fields and delegating methods shared by every facade in
-\code{ContrastsFacades.R} and \code{ContrastsChildToParentFacades.R}.
-Subclasses implement the unique pipeline wiring in \code{initialize()}: they
-call the private \code{.setup()} (input-shape check, \code{self$.lfqdata},
-\code{self$.contrast_names}, \code{self$facade_name}), then build the model
-and the inner contrast object. \code{get_config()} defaults to the inner
-contrast object's configuration. The limma family additionally sets
-\code{self$.drop_na_diff <- TRUE} to drop rows whose fold change could not be
-estimated.
+The extension point for new modelling backends. Every method of \code{\link{build_contrast_analysis}} is a
+facade class that inherits from \code{ContrastsFacadeBase}; a package adds a method by writing such a class and
+registering it with \code{\link{register_facade}} (usually from its \code{.onLoad()}). The base class provides
+the uniform API: \code{get_contrasts()} (stamped with the method name), \code{get_missing()},
+\code{get_plotter()}, \code{to_wide()} and \code{get_config()}.
 
-\code{get_contrasts()} delegates to the inner contrast object and then stamps
-the facade key into \code{modelName} via \code{.stamp_facade_identity()};
-rescue/imputation state is carried in the \code{estimate_type} column set by
-the inner contrast classes.
+A subclass implements \code{initialize(lfqdata, modelstr, contrasts, ...)}:
+\itemize{
+\item call the private \code{.setup(lfqdata, contrasts, key, modelstr)} first; it checks the input shape,
+the contrasts and the design, stores a copy of the input, and returns the full model formula string
+\item set \code{self$model} to the fitted model and \code{self$contrast} to the contrast object the facade
+delegates to (e.g. \code{ContrastsModerated})
+\item set the private field \code{.needs} to \code{"nested"} if the facade takes child-level input
+(e.g. peptides) and reports parent-level contrasts; the default is \code{"aggregated"}
+}
+The limma family, \code{lm}, \code{deqms} and \code{deqms_voom} additionally set \code{self$.drop_na_diff <- TRUE}
+to drop rows whose fold change could not be estimated; \code{get_missing()} lists them.
 }
 \examples{
-facade <- ContrastsFacadeBase$new()
-inherits(facade, "ContrastsFacadeBase")
+# a facade: unweighted linear model per protein, built on the lm method of build_contrast_analysis()
+ContrastsUnweightedLMFacade <- R6::R6Class(
+  "ContrastsUnweightedLMFacade",
+  inherit = ContrastsFacadeBase,
+  public = list(
+    initialize = function(lfqdata, modelstr, contrasts) {
+      private$.setup(lfqdata, contrasts, "lm_unweighted", modelstr)
+      lm_fa <- build_contrast_analysis(lfqdata, modelstr, contrasts, method = "lm", weights = NULL)
+      self$model <- lm_fa$model
+      self$contrast <- lm_fa$contrast
+    }
+  )
+)
+istar <- sim_lfq_data(n_proteins = 10)
+lfqdata <- LFQData$new(istar$data, istar$config)
+facade <- ContrastsUnweightedLMFacade$new(lfqdata, "~ group_", c(AvsCtrl = "group_A - group_Ctrl"))
+head(facade$get_contrasts())
+# registered from a package's .onLoad(), build_contrast_analysis() finds the method by name:
+# register_facade("lm_unweighted", class = "ContrastsUnweightedLMFacade", needs = "aggregated",
+#                 package = "mypackage")
 }
 \seealso{
+\code{\link{register_facade}}, \code{\link{list_facades}}
+
 Other modelling:
-\code{\link{AnovaExtractor}},
-\code{\link{Contrasts}},
-\code{\link{ContrastsDEqMSFacade}},
-\code{\link{ContrastsDEqMSVoomFacade}},
-\code{\link{ContrastsFirth}},
-\code{\link{ContrastsFirthFacade}},
-\code{\link{ContrastsHurdleFacade}},
-\code{\link{ContrastsHurdleNestedFacade}},
-\code{\link{ContrastsLMFacade}},
-\code{\link{ContrastsLMImputeFacade}},
-\code{\link{ContrastsLimma}},
-\code{\link{ContrastsLimmaFacade}},
-\code{\link{ContrastsLimmaImputeFacade}},
-\code{\link{ContrastsLimmaVoomFacade}},
-\code{\link{ContrastsLimmaVoomImputeFacade}},
-\code{\link{ContrastsLimpaFacade}},
-\code{\link{ContrastsLimpaNestedFacade}},
-\code{\link{ContrastsLmerNestedFacade}},
-\code{\link{ContrastsModerated}},
-\code{\link{ContrastsModeratedDEqMS}},
+\code{\link{ContrastsComparison}},
 \code{\link{ContrastsPlotter}},
-\code{\link{ContrastsRLMFacade}},
-\code{\link{ContrastsROPECA}},
-\code{\link{ContrastsROPECANestedFacade}},
-\code{\link{ContrastsROPECAV2}},
-\code{\link{ContrastsROPECAV2NestedFacade}},
-\code{\link{ContrastsRfitFacade}},
-\code{\link{ContrastsRfitImputeFacade}},
-\code{\link{ContrastsTable}},
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=LR_test]{LR_test()}},
-\code{\link{Model}},
-\code{\link{ModelFirth}},
-\code{\link{ModelLimma}},
-\code{\link{StrategyLM}},
-\code{\link{StrategyLimma}},
-\code{\link{StrategyLimpa}},
-\code{\link{StrategyLmer}},
-\code{\link{StrategyLogistf}},
-\code{\link{StrategyRLM}},
-\code{\link{StrategyRfit}},
 \code{\link[=build_contrast_analysis]{build_contrast_analysis()}},
 \code{\link[=build_model]{build_model()}},
-\code{\link[=build_model_glm_protein]{build_model_glm_protein()}},
-\code{\link[=build_model_impute]{build_model_impute()}},
-\code{\link[=build_model_limma]{build_model_limma()}},
-\code{\link[=build_model_limma_impute]{build_model_limma_impute()}},
-\code{\link[=build_model_limma_voom]{build_model_limma_voom()}},
-\code{\link[=build_model_limma_voom_impute]{build_model_limma_voom_impute()}},
-\code{\link[=build_model_limpa]{build_model_limpa()}},
-\code{\link[=build_model_logistf]{build_model_logistf()}},
-\code{\link[=compute_borrowed_variance]{compute_borrowed_variance()}},
-\code{\link[=compute_borrowed_variance_limma]{compute_borrowed_variance_limma()}},
-\code{\link[=compute_contrast]{compute_contrast()}},
-\code{\link[=compute_lmer_contrast]{compute_lmer_contrast()}},
-\code{\link[=df.residual.rfit_prolfqua]{df.residual.rfit_prolfqua()}},
-\code{\link[=get_anova_df]{get_anova_df()}},
-\code{\link[=get_complete_model_fit]{get_complete_model_fit()}},
-\code{\link[=get_p_values_pbeta]{get_p_values_pbeta()}},
-\code{\link[=group_label]{group_label()}},
+\code{\link[=contrasts_table]{contrasts_table()}},
 \code{\link[=impute_from_model]{impute_from_model()}},
-\code{\link[=impute_refit_singular]{impute_refit_singular()}},
-\code{\link[=linfct_from_model]{linfct_from_model()}},
-\code{\link[=linfct_matrix_contrasts]{linfct_matrix_contrasts()}},
 \code{\link[=list_facades]{list_facades()}},
 \code{\link[=lookup_facade]{lookup_facade()}},
 \code{\link[=merge_contrasts_results]{merge_contrasts_results()}},
-\code{\link[=model_analyse]{model_analyse()}},
-\code{\link[=model_summary]{model_summary()}},
-\code{\link[=moderated_p_deqms]{moderated_p_deqms()}},
-\code{\link[=moderated_p_deqms_long]{moderated_p_deqms_long()}},
-\code{\link[=moderated_p_limma]{moderated_p_limma()}},
-\code{\link[=new_imputed_model]{new_imputed_model()}},
-\code{\link[=nobs.rfit_prolfqua]{nobs.rfit_prolfqua()}},
-\code{\link[=pivot_model_contrasts_to_wide]{pivot_model_contrasts_to_wide()}},
+\code{\link[=nested_model_test]{nested_model_test()}},
 \code{\link{prolfqua_analysis_methods}},
-\code{\link[=register_facade]{register_facade()}},
-\code{\link[=sigma.rfit_prolfqua]{sigma.rfit_prolfqua()}},
-\code{\link[=sim_build_models_lm]{sim_build_models_lm()}},
-\code{\link[=sim_build_models_lmer]{sim_build_models_lmer()}},
-\code{\link[=sim_build_models_logistf]{sim_build_models_logistf()}},
-\code{\link[=sim_make_model_lm]{sim_make_model_lm()}},
-\code{\link[=sim_make_model_lmer]{sim_make_model_lmer()}},
-\code{\link[=strategy_limma]{strategy_limma()}},
-\code{\link[=strategy_limpa]{strategy_limpa()}},
-\code{\link[=strategy_logistf]{strategy_logistf()}},
-\code{\link[=summary_ROPECA_median_p_scaled]{summary_ROPECA_median_p_scaled()}},
-\code{\link[=vcov.rfit_prolfqua]{vcov.rfit_prolfqua()}}
+\code{\link[=register_facade]{register_facade()}}
 }
 \concept{modelling}
-\keyword{internal}
 \section{Super class}{
 \code{\link[prolfqua:ContrastsInterface]{ContrastsInterface}} -> \code{ContrastsFacadeBase}
 }
@@ -133,7 +80,7 @@ Other modelling:
 
     \item{\code{.contrast_names}}{names of the requested contrasts}
 
-    \item{\code{facade_name}}{registry key stamped into the modelName column}
+    \item{\code{facade_name}}{registry key stamped into the model_name column}
 
     \item{\code{.drop_na_diff}}{drop rows with NA diff (limma family); default FALSE}
   }
@@ -145,8 +92,10 @@ Other modelling:
     \item \href{#method-ContrastsFacadeBase-get_config}{\code{ContrastsFacadeBase$get_config()}}
     \item \href{#method-ContrastsFacadeBase-get_contrasts}{\code{ContrastsFacadeBase$get_contrasts()}}
     \item \href{#method-ContrastsFacadeBase-get_missing}{\code{ContrastsFacadeBase$get_missing()}}
-    \item \href{#method-ContrastsFacadeBase-get_Plotter}{\code{ContrastsFacadeBase$get_Plotter()}}
+    \item \href{#method-ContrastsFacadeBase-get_plotter}{\code{ContrastsFacadeBase$get_plotter()}}
     \item \href{#method-ContrastsFacadeBase-to_wide}{\code{ContrastsFacadeBase$to_wide()}}
+    \item \href{#method-ContrastsFacadeBase-provenance}{\code{ContrastsFacadeBase$provenance()}}
+    \item \href{#method-ContrastsFacadeBase-.recorded_provenance}{\code{ContrastsFacadeBase$.recorded_provenance()}}
     \item \href{#method-ContrastsFacadeBase-clone}{\code{ContrastsFacadeBase$clone()}}
   }
 }
@@ -156,6 +105,7 @@ Other modelling:
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="contrast_summary_table"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-contrast_summary_table'><code>ContrastsInterface$contrast_summary_table()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="extra_artifacts"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-extra_artifacts'><code>ContrastsInterface$extra_artifacts()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="filter_significant"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-filter_significant'><code>ContrastsInterface$filter_significant()</code></a></span></li>
+  <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="get_Plotter"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-get_Plotter'><code>ContrastsInterface$get_Plotter()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="get_contrast_sides"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-get_contrast_sides'><code>ContrastsInterface$get_contrast_sides()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="get_ora"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-get_ora'><code>ContrastsInterface$get_ora()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="ContrastsInterface" data-id="get_rank"><a href='../../prolfqua/html/ContrastsInterface.html#method-ContrastsInterface-get_rank'><code>ContrastsInterface$get_rank()</code></a></span></li>
@@ -166,7 +116,7 @@ Other modelling:
 \if{latex}{\out{\hypertarget{method-ContrastsFacadeBase-get_config}{}}}
 \subsection{\code{ContrastsFacadeBase$get_config()}}{
   get the \code{\link{ContrastConfiguration}}; defaults to
-  the inner contrast object's configuration
+the inner contrast object's configuration
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsFacadeBase$get_config()}
@@ -197,7 +147,7 @@ Other modelling:
 \if{html}{\out{<a id="method-ContrastsFacadeBase-get_missing"></a>}}
 \if{latex}{\out{\hypertarget{method-ContrastsFacadeBase-get_missing}{}}}
 \subsection{\code{ContrastsFacadeBase$get_missing()}}{
-  get subject x contrast pairs that could not be estimated
+  get feature x contrast pairs that could not be estimated
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{ContrastsFacadeBase$get_missing()}
@@ -206,19 +156,19 @@ Other modelling:
 }
 
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-ContrastsFacadeBase-get_Plotter"></a>}}
-\if{latex}{\out{\hypertarget{method-ContrastsFacadeBase-get_Plotter}{}}}
-\subsection{\code{ContrastsFacadeBase$get_Plotter()}}{
+\if{html}{\out{<a id="method-ContrastsFacadeBase-get_plotter"></a>}}
+\if{latex}{\out{\hypertarget{method-ContrastsFacadeBase-get_plotter}{}}}
+\subsection{\code{ContrastsFacadeBase$get_plotter()}}{
   get \code{\link{ContrastsPlotter}}
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{ContrastsFacadeBase$get_Plotter(...)}
+    \preformatted{ContrastsFacadeBase$get_plotter(...)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{passed to the inner contrast object's get_Plotter}
+      \item{\code{...}}{passed to the inner contrast object's get_plotter}
     }
     \if{html}{\out{</div>}}
   }
@@ -240,6 +190,39 @@ Other modelling:
       \item{\code{...}}{passed to the inner contrast object's to_wide}
     }
     \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-ContrastsFacadeBase-provenance"></a>}}
+\if{latex}{\out{\hypertarget{method-ContrastsFacadeBase-provenance}{}}}
+\subsection{\code{ContrastsFacadeBase$provenance()}}{
+  problems and dropped items of this analysis, read from the input data, the aggregated data
+(\code{hurdle_nested}, \code{limpa_nested}) and the model(s), plus the features absent from the contrasts
+with the reason
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ContrastsFacadeBase$provenance()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    tibble with columns source, step, event, n, ids (list), reason, failure, response
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-ContrastsFacadeBase-.recorded_provenance"></a>}}
+\if{latex}{\out{\hypertarget{method-ContrastsFacadeBase-.recorded_provenance}{}}}
+\subsection{\code{ContrastsFacadeBase$.recorded_provenance()}}{
+  internal: the entries recorded in the input data, the aggregated data and the model(s),
+without evaluating contrasts (used by \code{print()})
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ContrastsFacadeBase$.recorded_provenance()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    tibble as \code{provenance()}, without the absent features
   }
 }
 

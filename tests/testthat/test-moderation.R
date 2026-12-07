@@ -1,5 +1,5 @@
 test_that("moderated_p_limma moderates via limma::squeezeVar", {
-  set.seed(42)
+  withr::local_seed(42)
   n <- 60
   sigma <- sqrt(rexp(n))
   diff <- rnorm(n)
@@ -10,9 +10,9 @@ test_that("moderated_p_limma moderates via limma::squeezeVar", {
     df = sample(3:9, n, replace = TRUE), # unequal df exercises the modern estimator
     statistic = diff / std_error,
     std.error = std_error,
-    diff = diff
+    estimate = diff
   )
-  res <- prolfqua::moderated_p_limma(contrast_df)
+  res <- .moderated_p_limma(contrast_df)
   sv <- limma::squeezeVar(contrast_df$sigma^2, df = contrast_df$df)
 
   expect_equal(res$moderated.var.post, sv$var.post, tolerance = 1e-10)
@@ -28,7 +28,7 @@ test_that("moderated_p_limma honors custom columns and confidence levels", {
     effect = c(0.8, -0.6, 0.2, 1.2, -0.9)
   )
 
-  result <- moderated_p_limma(
+  result <- .moderated_p_limma(
     contrast_df,
     df = "residual_df",
     estimate = "effect",
@@ -65,14 +65,14 @@ test_that("moderated_p_limma rejects invalid variance floors", {
     df = rep(6, 5),
     statistic = c(2.1, -1.8, 0.5, 3.0, -2.2),
     std.error = c(0.8 / 2.1, 0.6 / 1.8, 0.2 / 0.5, 1.2 / 3.0, 0.9 / 2.2),
-    diff = c(0.8, -0.6, 0.2, 1.2, -0.9)
+    estimate = c(0.8, -0.6, 0.2, 1.2, -0.9)
   )
   invalid_floors <- list(0, -1, c(1, 2), NA_real_, Inf, "1")
 
   purrr::walk(
     invalid_floors,
     ~ expect_error(
-      moderated_p_limma(
+      .moderated_p_limma(
         contrast_df,
         variance_floor = .x
       ),
@@ -80,4 +80,30 @@ test_that("moderated_p_limma rejects invalid variance floors", {
       fixed = TRUE
     )
   )
+})
+
+test_that("zero variances in the moderation prior are a note; a zero median is a fit failure", {
+  withr::local_options(prolfqua.verbose = TRUE)
+  # limma 3.68 warns about zero variances, limma 3.99 does not: the mock fixes the warning
+  local_mocked_bindings(
+    squeezeVar = function(var, df, robust) {
+      warning("limma note")
+      list(var.post = var, var.prior = 1, df.prior = 4)
+    },
+    .package = "limma"
+  )
+  expect_no_warning(
+    expect_message(
+      .squeeze_var(c(0, 1, 2, 3), rep(4, 4), FALSE),
+      "1 of 4 variances are zero",
+      class = "prolfqua_message"
+    )
+  )
+  expect_warning(
+    .squeeze_var(c(0, 0, 0, 1), rep(4, 4), FALSE),
+    "the prior is unreliable",
+    class = "prolfqua_fit_failed"
+  )
+  # without zero variances the warning is not one of these two and passes unchanged
+  expect_warning(.squeeze_var(c(1, 2, 3), rep(4, 3), FALSE), "limma note")
 })

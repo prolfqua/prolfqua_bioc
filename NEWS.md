@@ -1,11 +1,240 @@
-# prolfqua 0.99.14 (Bioconductor)
+# prolfqua 1.1.1 (Bioconductor)
 
-- Corresponds to prolfqua 1.9.4 on GitHub; the changes are listed below.
+- Corresponds to prolfqua 1.11.0 on GitHub; the changes are listed below.
 - Requires R >= 4.6.
+
+# prolfqua 1.11.0
+
+The public API follows one naming scheme: snake_case functions, methods, arguments and result columns, broom's column names where broom has one, and UpperCamelCase only for R6 class names. Renamed functions, methods and arguments keep working for one Bioconductor release with a deprecation warning; renamed result columns change without warning.
+
+## Breaking changes
+
+- Result columns: contrasts `diff`, `modelName`, `avgAbd` are now `estimate`, `model_name`, `avg_abundance`; the hurdle column `diff.detection` is `estimate.detection`. `get_coefficients()` returns `term`, `estimate`, `std.error`, `df`, `statistic`, `p.value`, `is_singular` (was `factor`, `Estimate`, `Std..Error`, `t.value`, `Pr...t..`, `isSingular`); Firth coefficients use the same names. `get_anova()` returns `term`, `df`, `sumsq`, `meansq`, `statistic`, `p.value`, `FDR` (was `factor`, `Df`, `Sum.Sq`, `Mean.Sq`, `F.value`); lmer and glm tables use `df.residual`, `deviance` and `deviance.residual` for their other columns. `summarize_variance_explained()` returns `term`, `df`, `sumsq`, `sumsq_total` (was `factor`, `Df`, `Sum.Sq`, `SS_total`), and `pooled_variance_explained()` `term`. The model table column `isSingular` is `is_singular`.
+- `ContrastConfiguration` defaults follow the new columns: `effect_col = "estimate"`, `model_name_col = "model_name"`, `avg_abundance_col = "avg_abundance"`.
+- `subject_id` is `feature_id` everywhere: arguments, the `ContrastConfiguration` and model fields, messages and provenance ("features", not "subjects"). `LFQData$subject_id()`, `ContrastConfiguration$new(subject_id = )`, `contrasts_table(subject_id = )`, `ContrastsPlotter$new(subject_id = )` and `plot(subject = )` warn and keep working; `list_to_contrast_configuration()` reads the key `subject_id` of configurations saved before 1.11.0.
+- Every `modelstr` is the right-hand side only (`"~ group_"`). `summarize_variance_explained()` took a full formula with the response; it now takes the right-hand side like `build_model()` and `build_contrast_analysis()`. Formula terms may use only `+ * : - / |` and parentheses on columns of the data: a formula can no longer call R functions (these ran once per protein) or pick up objects outside the data.
+- `build_model()`, `build_contrast_analysis()`, `null_split_check()` and `summarize_variance_explained()` stop on a response that is not log-transformed, except for methods on detection (`binomial_nested`, `binomial_firth_nested`, `firth`). `register_facade()` takes `needs_log` (default `TRUE`) for methods registered by other packages. `sim_lfq_data()` marks its log2 abundances as transformed. `transform_lfqdata()` with `"robscale"` or `"none"` log2-transforms only untransformed data and normalizes transformed data as they are, like `"center_to_reference"`; before, it warned and skipped the log2 step.
+- `MissingHelpers$new(lfqdata, prob)` takes an `LFQData` instead of a data table and its configuration.
+
+## Renamed, old name deprecated
+
+- `LFQData` getters are lowercase: `get_plotter()`, `get_summariser()`, `get_stats()`, `get_aggregator()`; contrast objects have `get_plotter()`. The upper-case names warn.
+- `ContrastsPlotter$new()` arguments: `fc_threshold` (was `fcthresh`), `color` (was `modelName`, it names the colour column), `estimate` (was `diff`), `avg_abundance` (was `avg.abundance`), `crosstalk_group` (was `group`, default `"contrast_plots"`, was `"BB"`), `feature_id` (was `subject_id`). Its fields have the same names.
+- `volcano_plotly()` defaults follow prolfqua's contrast tables (`effect = "estimate"`, `significance = "FDR"`, `contrast = "contrast"`, `feature_id = "protein_Id"`); they were those of SAINT results. `proteinID` is `feature_id`, `group` is `crosstalk_group`.
+- `table_facade()` is `format_table()`.
+- `hierarchy_counts()` moves to the summariser, `lfqdata$get_summariser()$hierarchy_counts()`. `LFQData$summarize_hierarchy()` and `nr_children_experiment()` are replaced by `lfqdata$get_summariser()$summarize_hierarchy()`, which adds the column `nr_child_exp`, the largest number of observed children in any sample.
+- `pivot_model_contrasts_to_wide()` is deprecated; use the `$to_wide()` method of the contrasts. Its defaults now match the contrast tables (`contrast`, `estimate`, `p.value`, `FDR`).
+
+## Other changes
+
+- `summarize_variance_explained()` records the formula and the features left out in the attributes `settings` and `provenance`; `null_split_check()` records its settings. The provenance of the `LFQData` returned by `impute_from_model()` lists the features of each imputation route.
+- The help page of the package states the naming rule (Glossary).
+
+# prolfqua 1.10.3
+
+- `lr_test()` is renamed `nested_model_test(complete, reduced, moderate = TRUE)`. It takes the two models from `build_model()`, finds which one is nested in the other and stops when neither is. Pairs of `lm` fits get the F-test, by default with the residual variance moderated across subjects as in limma; `moderate = FALSE` gives the p-values of `anova()`. Pairs of `lmer` fits get the likelihood ratio test after refitting by maximum likelihood. An `lm` and an `lmer` that differ by one random intercept get the likelihood ratio test with the boundary correction (half the chi-squared p-value); before, this pair returned `NA` for every protein. The result has the columns `test`, `statistic`, `df1`, `df2`, `p.value` and `FDR`, and records the formulas, the test and its reference distribution in the attribute `settings`. The `path` argument and its PDF of diagnostic plots are gone.
+
+# prolfqua 1.10.2
+
+- `null_split_check()`, `summarize_variance_explained()`, `pooled_variance_explained()` and `lr_test()` are exported again; 1.10.0 made them internal although no entry point reaches them. The vignette "Transforming and calibrating LFQ data" compares two normalizations with the first three, and the two-factor vignette tests whether a factor matters at all with `lr_test()`.
+- `build_contrast_analysis()` documents the arguments of each method, the defaults of its convergence controls and how `ropeca_nested` differs from PECA; this was on the facade and strategy help pages that 1.10.0 removed.
+
+# prolfqua 1.10.1
+
+- Same code as 1.10.0; replaces the 1.99.0 tag of 2026-12-05, so the version stays on the 1.10 line.
+
+# prolfqua 1.10.0
+
+## New features
+
+- New aggregation `get_Aggregator("lm")`: the linear model of rlm aggregation, sample and peptide effects with sum contrasts, fitted by least squares; the protein estimate is the column `lm`. `AggregateRlm` is replaced by `AggregateLinearModel` with a `strategy` argument (`"rlm"` or `"lm"`); `get_Aggregator("rlm")` is unchanged.
+- New `contrasts_table()` wraps a ready-made contrast table, for example another tool's results or the result of `merge_contrasts_results()`, into a contrast object with the methods of `ContrastsInterface`.
+- New `transform_lfqdata(lfqdata, method, reference, offsets)` normalizes the response, moved from prolfquapp: `"robscale"` (optionally with the scales of a `reference` subset), `"vsn"`, `"log2"`, `"none"`, `"center_to_reference"` and `"subtract_offsets"`. New `transform_response(lfqdata, fun, transformed)` applies a function such as `log`, `exp` or `sqrt` to every response value. Both return a new `LFQData`.
+
+## Changed
+
+- `build_model()` is a factory like `build_contrast_analysis()`: `build_model(lfqdata, modelstr, method = "lm", ...)` takes an `LFQData`, the right-hand side of the model formula and one of the methods `"lm"`, `"lmer"`, `"rlm"` or `"rfit"`; `...` goes to the method (`model_name`, `weights` for lm, `control` for the others). It no longer takes a strategy object.
+- `sim_lfq_data()` returns simulated data with its `AnalysisConfiguration` and replaces `sim_lfq_data_protein_config()`, `sim_lfq_data_peptide_config()` and `sim_lfq_data_2factor_config()`: `level` is `"protein"` (default) or `"peptide"`, `design` is `"one_factor"` (default) or `"two_factor"`, and `paired` adds a subject factor to a one-factor design at both levels. With the same arguments it returns the same data as the function it replaces, except that two-factor peptide data counts the children in `nr_children` instead of `nrPeptides`. The previous `sim_lfq_data()`, which returned the unconfigured table, is internal, and the deprecated arguments `Nprot`, `N`, `PEPTIDE` and `TWO` are removed.
+- Centring to a reference stops and names the samples without a finite reference value, instead of setting their intensities to `NA`.
+
+## Removed
+
+- 63 functions and classes that are reached through an entry point are no longer exported: the 19 facade classes behind `build_contrast_analysis()` (use its `method` argument), the `Strategy*` classes and `strategy_binomial()`, `strategy_binomial_firth()`, `strategy_limpa()`, `strategy_logistf()`, `strategy_rfit()`, `strategy_rlm()`, the `build_model_*()` variants other than `build_model_limma()`, `AnovaExtractor`, `ContrastsFirth`, `ContrastsModeratedDEqMS`, `ContrastsROPECAV2`, `ModelFirth`, `ModelLimma`, `ModelInterface`, the classes returned by the `LFQData` getters (`AggregateTopN`, `LFQDataPlotter`, `LFQDataStats`, `LFQDataSummariser`, `LFQDataTransformer`; their help pages stay), `HierarchyCountsSample`, and `center_to_reference_cfg()`, `lr_test()`, `nr_features_experiment()`, `nr_obs_sample()`, `null_split_check()`, `pooled_variance_explained()`, `summarize_stats_factors()`, `summarize_variance_explained()`, `which_missing()`.
+- `Contrasts`, `ContrastsModerated`, `ContrastsLimma`, `ContrastsROPECA` and `ContrastsTable` are no longer exported; contrasts come from `build_contrast_analysis()`, whose results keep the methods documented on `ContrastsInterface` and `ContrastsFacadeBase`. Use `contrasts_table()` instead of `ContrastsTable$new()`.
+- `strategy_lm()`, `strategy_lmer()`, `strategy_limma()` and `build_model_limma()` are no longer exported; use `build_model(method = )` or `build_contrast_analysis()`.
+- `get_uniprot_id_from_fasta_header()` is removed.
+- `AggregateMedpolish`, `AggregateLimpa`, `ContrastsLMFacade`, `ContrastsLMImputeFacade` and `Model` are no longer exported: aggregators come from `LFQData$get_Aggregator()` (help pages stay), the facades from `build_contrast_analysis(method = "lm")` and `"lm_impute"`, models from `build_model()`.
+- `LFQData$get_Transformer()` is removed and `LFQDataTransformer` is no longer exported; use `transform_lfqdata()` and `transform_response()`.
+- `generate_contrasts()`, `main_effect_contrasts()`, `level_specific_contrasts()`, `interaction_contrasts()` and `group_label()` are no longer exported and `generate_contrasts_for_factor()` is removed; `annotation_add_contrasts()` generates the contrasts of a two-factor design. The vignette "Contrasts from factors" fits them with `build_contrast_analysis()`.
+
+# prolfqua 1.9.13
+
+## Removed
+
+- The 80 functions deprecated in 1.9.5 are removed: the old names (`R6_extract_values()`, `list_to_AnalysisConfiguration()`, `LR_test()` and others), the helpers whose public route is a method of `LFQData` or its plotter, stats, transformer, aggregator and summariser objects (`plot_pca()`, `summarize_stats()`, `robust_scale()`, `estimate_intensity()` and others), the modelling helpers replaced by `build_contrast_analysis()` and the `Model` and `Contrasts` classes (`contrasts_linfct()`, `moderated_p_limma()`, `multigroup_volcano()` and others), the `sim_build_models_*()` and `sim_make_model_*()` simulators, and `separate_hierarchy()`, `script_copy_helper_vec()`, `get_contrast()` and `matrix_to_tibble()`. The `prolfqua-deprecated` help page lists the deprecated arguments only. `LFQDataPlotter$missigness_histogram()` is removed; use `$missingness_histogram()`.
+
+# prolfqua 1.9.12
+
+## Documentation
+
+- The package title is "Differential Abundance Analysis for Proteomics" (was "Proteomics Label Free Quantification"), and the description opens with differential abundance analysis.
+
+# prolfqua 1.9.11
+
+## Withdrawn
+
+- The identification-confidence and peptide-consistency weights committed after 1.9.10 are withdrawn from this branch, and results are again those of 1.9.10: the `ident_q_value` column (not `identification_confidence`), unweighted default model weights, no `use_identification_confidence` or `use_peptide_consistency` options, no `AggregateLinearModel` and no `robscale_lowcv()`. The work continues on a separate development branch.
+
+## Documentation
+
+- The article "Comparing modelling methods on one dataset" fits every method of `build_contrast_analysis()` (all 20, taken from `list_facades()`) and compares them with `ContrastsComparison`: the status of each protein and contrast pair per method, the pairs each method estimates (`$coverage()`, `$upset()`), the pairs of one method (`$pairs()`), the log2 fold changes and statistics on the pairs all intensity methods share, the significant calls, and the sign, significance and coverage conflicts (`$conflicts()`). A last section compares plain limma, run as its User's Guide recommends, as a `ContrastsTable` with its own column names: prolfqua's `limma` without weights reproduces it.
+
+# prolfqua 1.9.10
+
+## Removed
+
+- `ropeca_impute_nested` and `ropecaV2_impute_nested`, added in 1.9.9, are removed without deprecation, because no package used them. In prolfquabenchmark they ranked last or next to last on all three peptide datasets (pAUC_5 by scaled p-value, CPTAC: 25.7 and 37.5, median of all methods 73.7): the peptides refit at the limit of detection weaken the median peptide statistic of truly changed proteins. Use `ropeca_nested` or `ropecaV2_nested`; for proteins without observations in a group, `lm_impute`. The fix of `impute_refit_singular()` from 1.9.9 stays.
+
+# prolfqua 1.9.9
+
+## New features
+
+- New methods `ropeca_impute_nested` and `ropecaV2_impute_nested`: ROPECA and ROPECA V2 on peptide models fitted as in `lm_impute`. A peptide with a group without observations is refit at the limit of detection with a borrowed variance instead of being left out, so more peptides contribute and proteins whose peptides all miss a group get a result; such results have `estimate_type = "lod_imputed"`. V2 estimates the peptide correlation from the observed peptide models only. `ropeca_nested` and `ropecaV2_nested` are unchanged. The factory figure and `facade_styles.tsv` list the 22 methods.
+
+## Bug fixes
+
+- `impute_refit_singular()`, and so `build_model_impute()`, always returns the `imputed` column in the model table; before, it was missing when no fit needed a refit at the limit of detection.
+
+# prolfqua 1.9.8
+
+## New features
+
+- New `ContrastsComparison`: aligns the contrasts of several methods on protein and contrast, from facades or from `ContrastsTable`s holding other tools' results (their `ContrastConfiguration` names the columns). `$coverage()` and `$upset()` show which pairs each method estimates; `$conflicts()` flags pairs where the methods contradict each other at an FDR threshold: significant in opposite directions, significant in one method but not in another that tested the pair, or significant in one and not estimated by another; `$pairs()` returns the pairs of one method with given columns defined. See the section "Comparing methods" of the vignette `ModellingMethods`.
+
+# prolfqua 1.9.7
+
+## Bug fixes
+
+- `rlm` no longer fails with "subscript out of bounds" when its robust weights leave a coefficient of a protein aliased (a regression in 1.9.6, found with the IonStar data of prolfquabenchmark). Contrasts of `lm`, `rlm` and the binomial methods are estimable when they lie in the row space of the weighted design the fit used; contrasts against observations the robust fit weights near zero are not estimable.
+
+# prolfqua 1.9.6
+
+## Behaviour changes
+
+- Proteins with an empty group get exactly the contrasts they can estimate, equal to the differences of their observed group means, in every method. Before, `limma` reported a wrong contrast when the empty group was the reference level (or cell) of the design, e.g. B − Ctrl under the name B − A, with its p-value, and lost the estimable one; `limma_voom` and `deqms_voom` lost every contrast of a protein with any empty group. Subgroup models (`~ subgroup`) were affected for proteins absent from the alphabetically first subgroup. Contrasts a protein cannot estimate have no row in `limma`, `limma_voom`, `deqms_voom`, `lm` and `deqms` (`deqms_voom` and, in `a * b` models, `lm` and `deqms` reported NA rows) and are listed by `get_missing()`. The limma methods (`limma`, `limma_voom`, `deqms_voom`, `limpa` and the impute variants) now compute each protein's contrast standard errors from its own observed, weighted samples; `limma::contrasts.fit()` approximated them for proteins with missing values or sample-varying weights (on simulated data 0.8 to 1.4 times the exact value), so their p-values change. `lm` and `deqms` in `a * b` models with an empty cell now report the cell contrasts that do not need the empty cell (e.g. BZ − BX without AX), which they dropped before.
+
+# prolfqua 1.9.5
+
+## New features
+
+- `inst/extdata/facade_styles.tsv` lists every method of `build_contrast_analysis()` with its family in the factory figure of the README (linear models, limma, limpa, LOD imputation, peptide level, detection, hurdle), the family's colour, and a point shape and line type per method within the family, so plots comparing methods (as in prolfquabenchmark) style each method the same way. The factory figure is drawn from it.
+- `LFQDataPlotter$heatmap(row_order = )` draws exactly the given features, in the given order and without row clustering, so two heatmaps of the same features can be compared row by row, e.g. before and after imputation (imputation changes the per-feature sd, so the most variable features and their clustering would differ). `row_order` cannot be combined with `n_most_variable`; an unknown feature ID is an error that names it.
+
+## Behaviour changes
+
+- prolfqua is label-free only: the isotope label is gone. `setup_analysis()` no longer adds an `isotopeLabel` column, so `data_long()`, the wide rowdata and annotation, `hierarchy_counts()`, `summarize_stats()`, the missingness tables and every result table come without it, and `data_wide(as.matrix = TRUE)` row names are the united hierarchy keys (`P1`, not `P1~lfq~light`). An `isotopeLabel` column in the input is an unconfigured column and is dropped; input with two labels per feature and sample fails as duplicate observations. `hierarchy_counts()` returns one row, also for empty input (counts of 0).
+- Removed without deprecation, because no package used them: the `AnalysisConfiguration$isotope_label` field, `LFQData$isotope_label()`, and the `isotope_label` argument of `hierarchy_counts()` and `summarize_hierarchy()` (pass `hierarchy` and `factors` by name). `list_to_analysis_configuration()` still loads stored configurations that carry the `isotope_label` key and ignores it.
+- prolfqua now requires dplyr >= 1.1.1, ggplot2 >= 3.4.0 and purrr >= 1.0.0; earlier versions lacked functions and arguments prolfqua already used (joins pass `relationship =`, added in dplyr 1.1.1).
+- `table_facade(kable = FALSE)` returns the data frame instead of `NULL`. `table_facade()` and `plot_sample_correlation()` (also `LFQDataPlotter$sample_correlation()`) name the Suggests package to install (knitr, corrplot) instead of failing with "there is no package called ...", and every help-page example runs without the Suggests packages.
+- `register_facade()` refuses the names of built-in methods (`"lm"`, `"limma"`, ...). Before, registering such a name silently replaced the built-in entry, and the built-in facade then rejected valid input with an error naming the wrong class. Built-in facades check their input shape themselves instead of reading it from the registry.
+- Error messages state the problem in their first line ("`method` must be one of ...", "Can't find column `x` in `data`.") and name the function you called instead of prolfqua's internal checker. Condition classes are unchanged; about 30 error and warning messages were reworded. A misspelt `method` lists the methods once and names the value given; before, the list appeared twice.
+- Joins inside prolfqua check that their lookup keys are unique: a duplicated subject, contrast or sample key in an input (for instance two rows for one protein and contrast passed to `merge_contrasts_results()`) raises an error instead of silently multiplying rows.
+- `list_to_analysis_configuration()` stops with a prolfqua error naming the keys that are not configuration fields (also method names such as `hierarchy_keys`); before, it failed with base R's "cannot add bindings to a locked environment". In the older nested format, keys of the `parameter` block that are not fields (also method names such as `set_response`) are skipped, as other unknown keys there always were; before, a method name failed with "cannot change value of locked binding".
+- `moderated_p_deqms_long()` (used by the deqms methods) reports problems of its per-contrast variance fits as a `prolfqua_fit_failed` warning, like the other fitting steps; before, the warning had no class. In the limma methods, limma's warning about proteins without estimable coefficients is their "singular fits" (or "refit at the limit of detection") entry in `$provenance()`, found from the coefficients, not from limma's text; any other limma warning while fitting is a `prolfqua_fit_failed` warning with limma's text as the reason, where before it was a message hidden by `prolfqua.verbose = FALSE`. The variance moderation of `binomial_firth_nested` and `hurdle_nested` reports zero dispersions as a message instead of limma's unclassed "Zero sample variances detected" warning (a warning of class `prolfqua_fit_failed` when more than half are zero); results are unchanged.
+- The `deqms` and `deqms_voom` methods and `ContrastsModeratedDEqMS` stop with a `prolfqua_error_constant_counts` error naming the count column when every protein has the same count, e.g. protein data without peptide counts, where `nr_children` is 1; the variance-by-count trend cannot be fitted then. Before, `get_contrasts()` failed inside `predict.loess()` with "NA/NaN/Inf in foreign function call", or returned NaN p-values for every protein.
+- Plots: volcano, MA and score plots draw smaller, more transparent points, so dense regions stay readable; `ContrastsPlotter$barplot_threshold()` fills bars with the colour-blind safe palette; score-plot reference lines are black and red regardless of the global `palette()`. `plot_pca()` shapes the second factor with 19 distinguishable shapes and, when that factor has more levels, drops the shape mapping with a message; before, factors with more than 25 levels drew invalid shapes or no points.
+- Bad input fails where it enters, with a classed error (`prolfqua_error_bad_argument` unless noted), instead of giving wrong numbers or failing later:
+  - `robscale()`, `robscale_subset()` and `get_scales()` stop and name the samples without any measured value; before, one such sample made every scaled value `NA`, without a warning.
+  - `LFQData$new()` without setup stops on missing key columns and on more than one row per sample and hierarchy key (`prolfqua_error_duplicate_keys`); before, `get_Stats()` counted the duplicates as replicates.
+  - `build_contrast_analysis()` and the facades check the contrasts when the analysis is built. A name that is neither a group (a factor key followed by a level) nor an earlier contrast (e.g. the typo `grp_A`), a contrast whose groups cancel (`group_A - group_A`), a constant, and anything other than `+ - * /` and parentheses (e.g. a function call) are errors. Before, a misspelt group was dropped with a warning and the analysis then failed with an unclassed error, and a contrast string could call any R function.
+  - Single-valued arguments are checked: those of the simulators (`n_proteins`, `n_per_group`, `seed`, `with_missing`, ...), `which_missing()`, `LFQData$new()` (`prefix`, `setup`), `setup_analysis(debug)`, `null_split_check()` (`n_splits`, `n_features`, `seed`), the sample-size methods (`delta`, `power`, `sig.level`, `probs`) and the strategies (`model_name`, `trend`, `robust`). Counts must be whole numbers.
+  - List columns holding the response or a hierarchy, factor or sample column are refused.
+  - `lfqdata_from_wide()` stops when `rowdata` repeats a hierarchy key or the value matrices have different row names; before, repeated keys failed later in `LFQData$new()` with a message about samples, and differing row names went unnoticed.
+- `setup_analysis()` keeps factor columns as factors, so their level order sets the reference level of the design and the order of the groups; an ordered factor becomes unordered and unused levels are dropped, both with a message. Before, factor columns became character labels in sorted order. Contrasts do not change; the coefficients of factor input are relative to its first level.
+- `LFQData$new()` stores its data as a tibble, also for data.frame and data.table input, and stores the response as double, also when it is an integer.
+- Facade constructors name their arguments instead of taking `...`: the limma and limpa methods take `trend` and `robust`, the iterative fits (`rlm`, `rfit`, `rfit_impute`, `lmer_nested`, `binomial_nested`, `binomial_firth_nested`, `firth`) take `control`. `build_contrast_analysis()` passes its `...` to them, so an argument the method does not take is an error; before, `firth` and `hurdle_nested` ignored every further argument, including `control`.
+- A Suggests package a method needs (lme4 and lmerTest, logistf, Rfit) is checked once, before any protein is fitted; before, a missing package failed inside the fit of the first protein.
+- The `firth` method tests contrasts with the normal distribution (Wald z, `df = Inf`), as its coefficient table, `confint()` and logistf do; before, contrasts used t with n - p degrees of freedom. p-values are smaller, most with few samples; the test stays conservative at small sample sizes. `binomial_firth_nested` and `hurdle_nested`, which moderate an estimated dispersion, keep their t tests.
+- The fit status of limpa analyses reports `not_converged` as `NA` instead of 0: limpa returns no convergence status.
+- Informative messages name their operation: "Transformed response column added", "filter_proteins_by_peptide_count: column added", "write_boxplots: writing", "write_pdf: writing".
+- Plots of data with expected missing values leave them out without ggplot2's "Removed ... rows" warning: the intensity density plot (`LFQDataPlotter$intensity_distribution_density()`), the aggregation plots (`AggregatorBase$plot()`, `plot_estimate()`; lines still break at missing values), the plots of `LFQDataStats` (`violin()`, `density()`, `stdv_vs_mean()`; sd and CV are `NA` for features with fewer than two values) and `missingness_histogram()`.
+- Log transforms (`LFQDataTransformer$log2()`, `$intensity_array()`) of negative intensities give one warning of class `prolfqua_negative_intensity` and `NaN`; before, an unclassed warning was followed by R's "NaNs produced".
+- `LFQDataPlotter$na_heatmap()` (more than 10,000 rows with missing values) and `LFQDataPlotter$pairs_smooth()` (more than `max` samples) show evenly spaced rows or samples instead of a random selection, so the plot is the same on every call.
+
+## Bug fixes
+
+- `annotation_add_contrasts()` handles designs with more contrasts than samples (e.g. 5 x 2 levels with interactions: 40 contrasts for 30 samples) by appending `NA` sample rows that carry only a contrast, as it already padded the contrast columns for designs with fewer contrasts; before, it failed in `bind_cols()` with "Can't recycle". It stops with a `prolfqua_error_bad_argument` error when two combinations of factor levels get the same group name (`a_b` + `c` and `a` + `b_c` are both `a_b_c`); before, their samples were merged into one group.
+- `null_split_check()` no longer adds `pseudo_group_` to the configuration of the `LFQData` passed in; before, later calls on that object such as `data_wide()` and `get_Stats()$stats()` failed.
+- `build_model_impute()` stops with an error for input that is not aggregated (subject equals the hierarchy) and for strategies other than `strategy_lm()` and `strategy_rfit()`. Before, peptide-level input was refitted with one placeholder row per missing sample, and mixed models failed with "$ operator not defined for this S4 class".
+- `missingness_histogram()` facets by the `factors` it is given; before, it summarised by `factors` but faceted by all configured factors, and failed when `factors` was a subset.
+- `table_factors_size()` returns an ungrouped tibble when the design has two or more factors.
+- `summarize_stats_quantiles()` (and `LFQDataStats$stats_quantiles()`) return `long` as an ungrouped tibble.
+- `summary_ropeca_median_p_scaled()` stops with an error when the `statistic` column is missing; before, it filled the summary's `statistic` column with the column name.
+- Hierarchy counts per sample (`HierarchyCountsSample`, `LFQDataSummariser$hierarchy_counts_sample()` and its plot) work without an `nr_children` column, counting every feature once, and stop with an error when `nr_children > 1` is requested without that column.
+- `LFQDataPlotter$pca_plotly()` plots the principal components given in `PC`; before, it always plotted the first two.
+- `plot_heatmap_cor()` colours by its `color` argument, spread from the lowest to the highest correlation (default white to red, as before); before, `color` was ignored.
+- `AggregatorBase$write_plots()` (and the aggregators' `write_plots()`) uses its `show.legend` argument; before, the legend was never shown.
+- `linfct_matrix_contrasts()` names an unnamed contrast `contrast_<i>`; before, it dropped it with the warning "LHS of `:=` must be a string".
+- Aggregation plots from `plot_estimate()` and `AggregatorBase$plot()`, and boxplots from `LFQDataPlotter$boxplots()`, no longer carry the whole data set: `saveRDS()` of one aggregation plot of 300 proteins writes 11 MB instead of 2 GB.
+- `null_split_check(n_splits = 2.5)` stops with an error; before, it ran 98 splits.
+- The packaged IonStar peptides (`prolfqua_data("data_ionstar")`) carry the `nr_children` column their configuration names, so they aggregate to proteins; before, aggregation stopped with "Column `nr_children` not found".
+
+## Performance
+
+- The duplicate-key check run before modelling and aggregation (`build_model()`, `build_model_limma()`, the facades and the aggregators), and `print()` of an `LFQData`, count distinct keys by hashing instead of comparing rows; on precursor-level tables with millions of rows this takes a fraction of a second instead of seconds and no longer needs several GB of extra memory.
+- `write_plots()` of the aggregators and `LFQDataPlotter$write_boxplots()` build and write one protein at a time, so their memory use no longer grows with the number of proteins (300 proteins: peak 0.33 GB instead of 0.84 GB).
+- `summarize_stats()`, and with it `get_Stats()`, the heatmap feature selection and the limit of detection of the impute methods, computes all groups in one pass: 0.2 s instead of 10.5 s for 67,000 peptides in 12 samples.
+- Median-polish aggregation is about 4.5 times faster (2,000 proteins: 1.6 s instead of 7.4 s); rlm aggregation fits each protein in base R and is about 3.4 times faster than in the earlier development versions (2,000 proteins: 2.2 s instead of 7.5 s).
+- Precursor-scale input (4.8 million rows) no longer makes a copy of the long table in the checks every analysis runs before fitting: the full-rank check of the design takes 0.04 s and no extra memory instead of 2.4 s and 1.4 GB, the check of the contrast groups needs 0.1 GB instead of 0.3 GB, and `nr_obs_sample()` 0.45 GB instead of 0.65 GB. `LFQDataTransformer$robscale()` scales in long format: 0.5 s and 0.25 GB instead of 3.9 s and 1.6 GB. Results are unchanged.
+- `LFQDataStats$power_fdr_pilot()` pools the variances of all features at once: 0.1 s instead of 67 s for 100,000 peptides. `Model$get_coefficients()` binds the coefficients of all fits once and is about twice as fast (5,000 proteins: 1.6 s instead of 3.6 s).
+- Wald contrasts of the methods that fit one model per protein (lm, rlm, rfit, lm_impute, rfit_impute, deqms, ropeca) are computed once per protein instead of once per contrast row, and contrasts naming a group a protein lacks are skipped without raising and catching an error; the lm method on 5,000 proteins takes 4.9 s instead of 9.4 s.
+
+## Deprecated
+
+- Renamed to snake_case: `lfqdata_to_summarized_experiment()` (was `LFQDataToSummarizedExperiment()`), `lr_test()` (`LR_test()`), `lfq_power_t_test_quantiles()` (`lfq_power_t_test_quantiles_V2()`), `r6_extract_values()` (`R6_extract_values()`), `list_to_analysis_configuration()` (`list_to_AnalysisConfiguration()`), `list_to_contrast_configuration()` (`list_to_ContrastConfiguration()`), `summary_ropeca_median_p_scaled()` (`summary_ROPECA_median_p_scaled()`), and the misspelt `missigness_histogram()` and `LFQDataPlotter$missigness_histogram()` to `missingness_histogram()`. The old names still work and warn; see `?"prolfqua-deprecated"`.
+- Simulator arguments renamed: `Nprot` to `n_proteins`, `N` to `n_per_group`, `PEPTIDE` to `peptide`, `TWO` to `two_factor` in `sim_lfq_data()`, `sim_lfq_data_peptide_config()`, `sim_lfq_data_protein_config()`, `sim_lfq_data_2factor_config()` and `sim_build_models_lm()`, `_lmer()`, `_logistf()`. The old arguments still work and warn.
+- `volcano_plotly()` and `multigroup_volcano()` take their data as `data`; `.data`, which shadowed the tidy-eval pronoun, still works and warns.
+- `merge_contrasts_results(model_name = )` is deprecated: it was never used, and the merged model keeps its name `<prefer>_<add>`. Passing it warns.
+- The 73 functions that were exported but documented only on internal help pages are deprecated and will be removed from the exports; prolfqua's interface is `build_contrast_analysis()`, `LFQData` with its `get_*()` objects, and the model and contrast classes. Each still works, warns, and names its public route, e.g. `summarize_stats()`: `LFQData$get_Stats()$stats()`; `plot_pca()`: `LFQData$get_Plotter()$pca()`; `estimate_intensity()`: `LFQData$get_Aggregator("medpolish")$aggregate()`; `compute_contrast()`, `linfct_from_model()`: `build_contrast_analysis()` and `Contrasts$get_linfct()`. The full list, grouped by route, is in `?"prolfqua-deprecated"`. This includes `lfq_power_t_test_quantiles()`, `summary_ropeca_median_p_scaled()` and `missingness_histogram()`, the new names of three functions renamed above; their old names now point to the R6 methods as well.
+- `script_copy_helper_vec()` and `separate_hierarchy()` moved to prolfquapp; `get_contrast()` is deprecated without replacement (only prolfquatakeoutmissing used it, which has its own copy); for `matrix_to_tibble()` use `tibble::as_tibble(x, rownames = )`.
+- `LFQDataPlotter$heatmap(top_n = )` is renamed `n_most_variable`, since it keeps the features with the largest sd (or CV); `top_n` still works and warns.
+
+## Removed
+
+- The example dataset `x5463yzwer453bbb` (an annotation table of 36 samples). The `annotation_add_contrasts()` example and the article "Contrasts from factors" build their annotation table with `expand.grid()`.
+- The old test script in `inst/issue71` is no longer installed.
+
+## Documentation
+
+- `?ContrastsFacadeBase` is a public help page: how a facade for a new modelling backend is written and registered with `register_facade()`, with a working example.
+- The reference index of the pkgdown site groups the help pages by topic. The article "Under the hood" explains how contrast strings become weights on the model coefficients with `Contrasts$get_linfct()`, and the imputation vignette draws its before and after heatmaps with `LFQDataPlotter$heatmap(row_order = )`.
+- Help pages render Markdown, so code and links that showed as literal backticks or brackets now format; every exported function documents its return value; titles are in sentence case and `lfqdata` arguments share one description.
+- Every argument of the exported functions is documented, and the `sim_build_models_logistf()` example checks the fitted models instead of a field that does not exist.
+- `?prolfqua` has a section "Input types and conversion": which table classes are accepted, and how the response, factor and hierarchy columns are converted. `?AggregateLimpa` documents the defaults of limpa's iterative steps and why they are not exposed; `?ContrastsFirthFacade` documents its Wald z test. The help pages of the simulators, `LFQData$new()`, `null_split_check()` and the sample-size methods state the type and length of each argument.
+- The maintainer is Witold Wolski, the copyright holder the University of Zurich; Christian Panse and Jonas Grossmann are listed as contributors. prolfqua follows the rOpenSci Code of Conduct.
+- `?prolfqua` has a Resources section: memory per row, run time per protein for the matrix and per-subject backends, retained fitted models, and the cost of `null_split_check()`. `LFQData$get_config()` says it returns the configuration of the object itself, not a copy, and the ignored `all` argument (kept for the `ContrastsInterface` signature) and `global` argument (kept for compatibility with `Contrasts$get_linfct()`) say so.
+- `?build_model_limma_voom` derives the vooma precision weights and the external weights (peptide counts per protein and sample), and states when the fit equals `limma::vooma()` followed by `limma::lmFit()`.
+- `ropeca_nested` is documented as a derivation of PECA and ROPECA: `?ContrastsROPECANestedFacade` lists what differs (no ROTS step, any design, at most 10 peptides in the beta correction) and compares it with PECA on the IonStar data: the same fold changes, and the same p-values for proteins with an odd number of peptides up to 10. The script is `data-raw/compare_peca.R`.
+- Every public help page has a description, and the return values of the contrast generators, `merge_contrasts_results()`, `pivot_model_contrasts_to_wide()`, `volcano_plotly()` and 15 other functions say what they return. The contrast generator examples and the article "Contrasts from factors" use neutral level names (genotype WT, KO).
+- The README is built from `README.Rmd`, so its examples run; it has a statement of need, a list of related packages and the same install command as the vignettes. The vignette "Importing your data" points to the prolfquapp readers for DIA-NN, MaxQuant, Spectronaut and FragPipe output, shows `lfqdata_from_wide()`, and its text matches its code. The reading lists include "Transforming and calibrating LFQ data".
+- Vignettes no longer hide warnings. The remaining ones are fits that fail for single proteins (for example `lmer_nested` on proteins with one peptide); the vignettes explain them and show the record in `$provenance()`.
+- Corrected help texts: the medpolish `eps` is a relative change of the sum of absolute residuals; `?prolfqua_analysis_methods` says where each backend keeps `converged` and `iterations`.
+- The run times in `?prolfqua` (Resources) and `?build_contrast_analysis` are measured again on this version, and the Resources section adds aggregation and the QC writers.
+- The GitHub install instructions in the README and the introduction vignette install the remotes package, which `BiocManager::install("fgcz/prolfqua")` needs; before, they failed on an R installation without remotes. The README also says how to check the R version, what to do when prolfqua is not available for the installed Bioconductor version, and that the GitHub version is ahead of the Bioconductor release.
 
 # prolfqua 1.9.4
 
 ## New features
+
+- `plot_heatmap_cor()`, `plot_sample_correlation()` and the plotter's `$heatmap_cor()` and `$sample_correlation()` take `method`: a `stats::cor()` method (`"pearson"`, `"spearman"`, `"kendall"`) or a function returning a sample correlation matrix.
+- `predict()` on fitted analyses returns predictions for any combination of subject and group (default: every subject in every input sample, including samples with missing responses), on the fitting scale. Groups absent from a subject's fit are predicted from the limit-of-detection refit of the `_impute` methods and are `NA` otherwise; ROPECA predicts per peptide, mixed models at population level, detection models as probabilities, and hurdle analyses per component.
+- `LFQData` prints a summary (samples, response and whether it is transformed, hierarchy counts, samples per factor level, response range, missing responses, provenance), and `plot()` on an `LFQData` shows the response distribution per sample.
+- `digits` controls the significant digits of numbers printed by `print()` of `LFQData`, of fitted analyses and of their `summary()` (default 3), and of `contrast_summary_table(digits = )`.
+- Convergence controls: `strategy_rlm()`, `strategy_lmer()`, `strategy_binomial()`, `strategy_binomial_firth()`, `strategy_logistf()`, `strategy_rfit()`, the `medpolish` and `rlm` aggregators (`get_Aggregator(method, control = )`) and `estimate_intensity()` take a `control` list (iteration limit, tolerance), which `build_contrast_analysis(..., control = )` passes on, also for `firth`. Defaults are unchanged and documented with their reasons; unknown names raise `prolfqua_error_bad_argument`.
+- Convergence statistics: model tables keep `converged` and `iterations` per subject (rlm, glm and Firth, lmer, logistf; `NA` where the backend keeps no status), the fit status of `print()` and `summary()` counts `not_converged`, and a fit that stops at its iteration limit without a backend warning is recorded in `$provenance()`.
+- Provenance: `LFQData`, models and analyses record problems and dropped items, read with `$provenance()`: values set to `NA`, removed rows, features and proteins, aggregation warnings, failed, warned, singular and LOD-refit fits, missing responses dropped per fit, and subjects absent from the contrasts with the reason. Each step reports its new entries in one message (failures: one warning); `print()` and `summary()` of an analysis show a one-line summary.
+- `null_split_check()` checks the calibration of normalization and model together: it splits the samples within each group at random into two pseudo-groups, tests them against each other with any `build_contrast_analysis()` method, and returns per split the share of p < 0.05 and p < 0.01, the number of FDR < 0.05 hits and the Kolmogorov-Smirnov distance from uniform, with the sample assignment and the contrasts. No feature differs between pseudo-groups, so a calibrated pipeline gives about 5% of p < 0.05 and no FDR hits.
+- `summarize_variance_explained()` fits a least-squares model per feature of a log-transformed `LFQData` (default: the full factorial of its factors) and returns each term's share of the feature's variance (eta²) and the model R². `pooled_variance_explained()` pools the sums of squares over features; on complete features its R² equals the Euclidean PERMANOVA R². Use them to check that a normalization lowers within-group variance more than overall variance.
 
 - `LFQDataTransformer$subtract_sample_offsets()` applies caller-supplied log2 offsets by sample ID and stores the adjusted intensities in a new response column.
 
@@ -17,15 +246,23 @@
 
 - `fdr_sig_level()` converts a target FDR, null-feature proportion and power into a per-test threshold for the existing protein and SD-quantile sample-size methods. `power_fdr_prior_n()` and `LFQDataStats$power_fdr_pilot()` plan balanced two-group sample sizes by averaging power over a pilot variance prior and a specified effect distribution. The QC and Sample Size Estimation vignette demonstrates both approaches.
 
-- Fitted analysis results support `print()` for a concise model overview without computing contrasts, and `summary()` for fit status and per-contrast significance counts. `coef()`, `confint()`, `formula()` and `nobs()` expose model coefficients, Wald intervals, the fitted specification and observed sample counts in subject-keyed tables. `fitted()` and `residuals()` return observed responses with sample identifiers and imputation flags, on the fitted response scale. `plot()` returns fitted group means with intervals, or a volcano or MA plot. The Modelling methods vignette demonstrates these methods, and all registered backends are tested against the common result contract.
+- Fitted analyses support `print()` (model overview without computing contrasts), `summary()` (fit status and significance counts per contrast), `coef()`, `confint()` (Wald intervals), `formula()`, `nobs()`, `fitted()` and `residuals()` (with sample identifiers and imputation flags, on the fitted scale) and `plot()` (group means with intervals, volcano or MA plot). All registered backends are tested against this result contract; the Modelling methods vignette shows the methods.
 
 - Fitted analyses retain an independent input snapshot. Matrix models retain their response matrix, weights and observed-response mask, and LOD-refitted models identify imputed rows for result inspection.
 
-- New method `ropecaV2_nested` (`ContrastsROPECAV2NestedFacade`, `ContrastsROPECAV2`): ROPECA with calibrated protein p-values. `ropeca_nested` tests the median signed peptide p-value against a beta distribution, which is conservative for independent peptides and makes proteins with many correlated peptides too significant; its 10-peptide cap only damps that. `ropecaV2_nested` converts the moderated peptide t-statistics to normal scores and tests their median per protein against its exact null distribution, allowing for the correlation of the peptides of a protein, which it estimates once from the peptide model residuals. Share of p < 0.05 for proteins that do not change, by number of peptides (prolfquabenchmark vignette `Benchmark_ropeca`): on simulated proteins whose peptide correlation varies between proteins, 0.050 to 0.067 for 2 to 20 peptides, where `ropeca_nested` gives 0.037 to 0.082; on the human proteins of IonStar, whose peptides are nearly uncorrelated, 0.041 to 0.053 for 2 to more than 20 peptides, where `ropeca_nested` gives 0.018 down to 0.000. `diff` is the median peptide fold change, as in `ropeca_nested`; `statistic`, `std.error` and the 95% interval follow from the p-value. `ropeca_nested` is unchanged.
+- New method `ropecaV2_nested` (`ContrastsROPECAV2NestedFacade`, `ContrastsROPECAV2`): ROPECA with calibrated protein p-values. It converts the moderated peptide t-statistics to normal scores and tests their median per protein against its exact null distribution, allowing for the peptide correlation estimated from the peptide model residuals. `ropeca_nested`, unchanged, is conservative for independent peptides and too significant for proteins with many correlated peptides. Share of p < 0.05 for unchanged proteins (prolfquabenchmark vignette `Benchmark_ropeca`): 0.050 to 0.067 on simulated data and 0.041 to 0.053 on IonStar, against 0.037 to 0.082 and 0.018 to 0.000 for `ropeca_nested`. `diff` is the median peptide fold change; `statistic`, `std.error` and the 95% interval follow from the p-value.
 - New option `prolfqua.verbose`: set `options(prolfqua.verbose = FALSE)` to silence prolfqua's informative messages (columns added, rows removed, files written). The messages carry class `prolfqua_message`, so applications can route them to their own log. Both options are described in `?prolfqua`.
 
 ## Behaviour changes
 
+- `LFQDataStats$power_t_test()`, `$power_t_test_quantiles()` and `$power_fdr_pilot()` raise a `prolfqua_error_bad_argument` error on untransformed data. Before, they warned "...; aborting." and returned `NULL`, which a pipeline could pass on unnoticed.
+- All ggplot figures have a new default look in the style of GraphPad Prism: white background, black axis lines with outward ticks, bold axis titles, bold facet labels on a light grey strip. Volcano, MA, score, fitted-value, PCA, density and SD-versus-mean plots keep faint gridlines; histograms, bar charts, boxplots and violins have none. Violins have a thinner outline (`linewidth = 0.3`). Add any ggplot2 theme to override, or add the new `theme_prolfqua()` to your own ggplots to match.
+- `setup_analysis()` announces each transformation it applies with a `prolfqua_message`: source columns united into one key, non-character factor columns converted to character labels, unconfigured columns dropped, and rows with NA response added for absent feature and sample combinations. Its help lists every step and how to avoid it.
+- `build_contrast_analysis()` checks before fitting that the fixed-effect design is of full rank across samples (aliased factors, empty interaction cells) and stops with `prolfqua_error_collinear_design` naming the aliased coefficients; such designs used to fail later with unrelated errors.
+- Fitting and aggregation reject data with more than one row per sample and hierarchy key (`prolfqua_error_duplicate_keys`), also when the `LFQData` was created without `setup_analysis()`.
+- `LFQData$new()` drops extra classes and attributes (e.g. `I()`, units, labels) from the response column with a message; transformations and models use the plain numeric values.
+- Colour-blind safe default colours: abundance heatmaps use blue-white-red instead of green-black-red, factor levels in heatmap annotations and PCA use Okabe-Ito (viridis beyond 8 levels) instead of the ggplot2 hue palette, estimate types in volcano, MA and score plots use black, orange and blue instead of black, green and blue, and zero lines are grey instead of green.
+- Larger default text: `multigroup_volcano()` labels default to `size = 3` (was 1); `plot_sample_correlation()` uses the corrplot text sizes and passes `...` (e.g. `tl.cex`, `number.cex`) to `corrplot::corrplot.mixed()`.
 - `?prolfqua` and `?LFQData` state how violated assumptions affect estimates: outliers pull least-squares fits while `rlm` and `rfit` resist them, and missing low intensities shrink fold changes of down-regulated proteins toward zero, also with LOD imputation.
 
 - Analysis help and the Modelling methods vignette document internal aggregation, detection encoding, retained responses and output scales, including which steps have no inverse.
@@ -34,14 +271,30 @@
 
 - Invalid analysis, simulation, response, contrast and count inputs now fail at the entry point with a classed error. Method keys must match exactly (case sensitive). A misspelled limma weights column is an error rather than an unweighted fit. Subset scaling rejects mismatched transformation states.
 
-- Fewer hard dependencies: 'UpSetR', 'ComplexHeatmap', 'circlize', 'plotly', 'ggbeeswarm', 'progress', 'logistf', 'lme4' and 'lmerTest' moved from Imports to Suggests, and 'forcats' and 'tidyselect' are no longer needed (Imports: 23 to 12). Heatmaps, UpSet plots, interactive plots, the `firth` and `lmer_nested` methods ask to install the packages they need. Without 'plotly' the intensity density plot is static, without 'ggbeeswarm' box plots show jittered points, and without 'progress' no progress bar is shown. Progress of aggregation and of writing box and aggregation plots now also follows `options(prolfqua.progress)`.
+- Fewer hard dependencies (Imports: 23 to 12): 'UpSetR', 'ComplexHeatmap', 'circlize', 'plotly', 'ggbeeswarm', 'progress', 'logistf', 'lme4' and 'lmerTest' moved to Suggests; 'forcats' and 'tidyselect' are no longer needed. Functions that need a suggested package ask to install it; without 'plotly', 'ggbeeswarm' or 'progress' the density plot is static, box plots show jittered points and no progress bar is shown. Progress of aggregation and plot writing follows `options(prolfqua.progress)`.
 - prolfqua no longer prints internal progress messages such as "setup done", "completing cases", "contrasts_linfct", "starting aggregation", the model formula or the number of rows with missing values.
 - All errors are raised with `rlang::abort()` and carry class `prolfqua_error`; invalid arguments also carry `prolfqua_error_bad_argument`, so callers can catch prolfqua errors by class. Missing optional packages (`limpa`, `Rfit`) are reported with `rlang::check_installed()`, which offers to install them in interactive sessions.
-- `lm_impute`, `rfit_impute`, `limma_impute`, `limma_voom_impute`: the limit-of-detection refit no longer warns "essentially perfect fit" or "non-finite value supplied by optim", and the `limma` variants no longer warn "Partial NA coefficients" for the proteins they then refit. Results are unchanged. A failed per-protein fit is reported as a warning of class `prolfqua_fit_failed`.
+- `lm_impute`, `rfit_impute`, `limma_impute`, `limma_voom_impute`: the limit-of-detection refit no longer warns "essentially perfect fit" or "non-finite value supplied by optim", and the `limma` variants no longer warn "Partial NA coefficients" for the proteins they then refit. Results are unchanged.
+- Missing and non-finite values: log transforms turn zero intensities into `NA` with a message instead of `-Inf` with a warning. Fitting and aggregation stop with classed errors on `Inf`, `-Inf` or `NaN` intensities (`prolfqua_error_nonfinite_response`), on `NA` in hierarchy, factor or sample columns (`prolfqua_error_missing_key`) and on inputs without rows, where before the protein vanished from the contrasts behind a warning. `which_missing()` rejects input containing `NA`. See `?prolfqua` and the Modelling methods vignette.
+- Zero residual variance: a subject with a constant or noiseless response (e.g. all intensities equal, or identical within each group) keeps its `diff`, but its standard error, statistic, p-value and confidence limits are `NA`, with one `prolfqua_zero_variance` warning per contrast table. Before, these tests divided floating-point noise by noise (an rlm p-value of 1e-17 for a constant protein), and the near-zero variances shrank the moderation prior of all other proteins. Applies to lm, rlm, rfit, lmer and the limma and DEqMS methods; detection models keep their dispersion floor.
+- `rlm` on a constant or noiseless subject returns the least-squares estimates with robust scale 0 instead of iterating `MASS::rlm()`, whose scale could underflow to zero and turn the estimates `NA` on Linux and Windows.
+- Failed fits and warnings while fitting or aggregating (e.g. non-converging `rlm`, `lmer`, Firth or `medpolish`) are reported once per step as one `prolfqua_fit_failed` warning naming subjects and reasons, instead of one warning per protein; lmer contrast warnings join the single `contrasts_linfct` warning, and limma's "Partial NA coefficients" warning becomes a "singular fits" provenance entry. `transform_work_intensity()` returns the rows whose zeros became `NA` (`zeros`) and `estimate_intensity()` the per-subject warnings (`failures`) instead of signalling them.
 - `sim_lfq_data_2factor_config()` no longer warns "Unknown or uninitialised column: `nrPeptides`".
 - README: the getting-started example called the removed aggregator method `$medpolish()` and the undeclared package `ggpubr`; it now runs as shown and ends with `build_contrast_analysis()`. Installation is from Bioconductor first.
 
 ## Bug fixes
+
+- `adjust_p_values()`, `summarize_hierarchy()`, `missingness_per_condition()`, `missingness_per_condition_cumsum()`, `HierarchyCountsSample` and the `summary` tables of `ContrastsPlotter$barplot_threshold()` return ungrouped tibbles. Before, they kept the grouping used inside, so a later `mutate()` or `summarise()` on the result ran per group without asking for it.
+- `LFQData$get_subset()` errors when `x` has none of the subject-id columns. Before, it joined on no columns and returned the whole dataset.
+- A data column named `threshold` or `N` no longer replaces the argument of the same name in `remove_small_intensities()`, `filter_proteins_by_peptide_count()` and top-N aggregation; the same holds for `limit` in `LFQDataPlotter$pairs_smooth()`.
+- Plots: `ContrastsPlotter$histogram_diff()` marks each contrast's own median (before: the median over all contrasts, drawn once per row); volcano, MA and score plots accept a colour column with more than 4 levels (before: "Insufficient values in manual scale") and `multigroup_volcano()` accepts significance column names that are not syntactic, such as `adj p`; `plot_stat_violin_median()` shows median and quartiles as one point range (before: three unlabelled points per group); beeswarm points in `plot_hierarchies_boxplot()` are 1 to 4 mm (before: the child count in mm).
+- `medpolish` and `rlm` aggregation no longer report "Response `medpolish`: dropped attributes names" (or `lmrob`): the estimates are returned as plain numeric values.
+- `rlm` aggregation (`get_Aggregator("rlm")`) removed estimable design columns when a sample or peptide column was a factor with an unused level, and then silently used per-sample means for that protein. It now drops unused levels and removes only aliased columns. Data set up with `setup_analysis()` (character columns) is not affected.
+- `LFQDataPlotter$write_pdf()` and `$write_boxplots()` no longer append `.pdf` to a file name that already ends in `.pdf`.
+- `get_complete_model_fit()`, and with it `Model$get_anova()`, `Model$get_coefficients()` and the coefficient and ANOVA plots, now leaves out fits with fewer coefficients than the full design, for example a protein with one group entirely missing. Before, every fit counted as complete, so these tables also listed such proteins, whose coefficients referred to another reference level. Limit-of-detection imputation is unchanged.
+
+- `moderated_p_limma()`: when all variances are equal, one missing residual df no longer makes the prior df, and with it every moderated p-value, `NA`; the fallback prior df counts only rows with a variance.
+- `sim_lfq_data_peptide_config()`, `sim_lfq_data_protein_config()` and `sim_lfq_data_2factor_config()` with `with_missing = FALSE` return complete data with positive peptide counts; before, intensities chosen as missing were kept with a peptide count of 0, which gave them fitting weight 0.
 
 - The introductory and Modelling methods vignettes no longer fail when `R CMD check --no-build-vignettes` runs their code: the factory figure is left out of the extracted R code. The Transforming and calibrating LFQ data vignette ends with session information.
 
@@ -179,6 +432,7 @@ This release removes about 3,600 lines (20%) of dead or duplicated code from `R/
 - `plot_stat_violin_median()` checks `stat` with `match.arg()`, so the default `stat` now works (it used "CV" only when given explicitly).
 - `get_p_values_pbeta()` returns NA for an NA `n.obs` instead of stopping.
 - `script_copy_helper_vec()` reports the source path it actually copies from and warns once for a missing file; `find_package_file()` returns `NULL` invisibly when the file is not found.
+- Class vectors of strategies and aggregators include `StrategyBase` and `AggregatorBase`.
 
 ## Removed
 
@@ -192,10 +446,6 @@ This release removes about 3,600 lines (20%) of dead or duplicated code from `R/
   - plotting: `ContrastsPlotter` `prefix` and `protein_annot` fields and `$new(protein_annot = )`; `LFQDataPlotter` `file_paths_pdf`, `file_paths_html`
   - other: `AnalysisConfiguration$hierarchy_keys(rev = )`; `setup_analysis(cc = , from_factors = )`; `plot_hierarchies_line(separate = )`; `transform_work_intensity(intensity_new_name = )`; `compute_pooled(method = )` and `poolvar(method = )` with the "V2" pooled variance; `sim_make_model_lmer(singular = )`; internal facade fields `ContrastsLMMissingFacade$missing_contrast`, `$merged`, `ContrastsLimpaNestedFacade$.lfqdata_nested`
 - `build_contrast_analysis()` no longer honours an undocumented `builder` field on facade registry entries.
-
-## Internal
-
-- Facades, strategies, aggregators and model classes now share base classes (`ContrastsFacadeBase$.setup()`, `StrategyBase`, `AggregatorBase`, plotting methods on `ModelInterface`); the four `build_model_limma*()` builders share one core. Class vectors of strategies and aggregators gain `StrategyBase` / `AggregatorBase`.
 
 # prolfqua 1.7.1
 

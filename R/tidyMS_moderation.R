@@ -1,30 +1,25 @@
 # Moderation and p-value adjustment ----
 
 #' Moderate p-values - limma approach
-#' @export
-#' @family modelling
-#' @keywords internal
-#'
-#' @examples
-#' contrast_df <- data.frame(
-#'   sigma = c(0.25, 0.32, 0.28, 0.40, 0.35),
-#'   df = rep(6, 5),
-#'   statistic = c(2.1, -1.8, 0.5, 3.0, -2.2),
-#'   std.error = c(0.8 / 2.1, 0.6 / 1.8, 0.2 / 0.5, 1.2 / 3.0, 0.9 / 2.2),
-#'   diff = c(0.8, -0.6, 0.2, 1.2, -0.9)
-#' )
-#' res <- moderated_p_limma(contrast_df)
-#' "moderated.p.value" %in% colnames(res)
+#' @param contrast_df contrast table with the columns `sigma`, the residual degrees of freedom and the estimate
+#' @param df name of the residual degrees-of-freedom column
+#' @param estimate name of the effect-estimate column
+#' @param robust passed to [limma::squeezeVar()]: estimate the prior robustly
+#' @param confint confidence level of the moderated intervals
 #' @param variance_floor optional positive lower bound for posterior variances
+#' @return `contrast_df`, ungrouped, with the added columns `moderated.var.post`, `moderated.var.prior`,
+#'   `moderated.df.prior`, `moderated.std.error`, `moderated.statistic`, `moderated.df.total`,
+#'   `moderated.p.value`, `moderated.conf.low` and `moderated.conf.high`
 #' @srrstats {G5.4} Tests compare moderation to squeezeVar, detection to glm/logistf and Hurdle to Fisher combination.
 #'   test-power_fdr.R compares FDR planning with power.t.test, analytic normal mixing and ssize.fdr.
-#' @srrstatsTODO {G5.4b} test-reference-implementations.R compares lm, limma, lmer, rlm, rfit and deqms with
-#'   stats::lm, limma, lmerTest, MASS, Rfit and stored DEqMS output; limit: ropeca_nested is not compared with PECA
-#'   (not installed).
-moderated_p_limma <- function(
+#' @srrstats {G5.4b} test-reference-implementations.R compares the re-implemented methods with the original software:
+#'   lm, limma, lmer, rlm, rfit and deqms with stats::lm, limma, lmerTest, MASS, Rfit and stored DEqMS output. ROPECA
+#'   is a derivation (G5.4a), not a re-implementation.
+#' @noRd
+.moderated_p_limma <- function(
   contrast_df,
   df = "df",
-  estimate = "diff",
+  estimate = "estimate",
   robust = FALSE,
   confint = 0.95,
   variance_floor = NULL
@@ -38,9 +33,15 @@ moderated_p_limma <- function(
   # estimates the prior robustly on fractional / low residual df (as produced by
   # rlm, lmer_nested and the imputation facades) without the min_df workaround
   # that prolfqua's former squeezeVarRob() fork carried over from MSqRob.
-  squeezed_var <- limma::squeezeVar(contrast_df$sigma^2, df = contrast_df[[df]], robust = robust)
+  if (all(is.na(contrast_df$sigma))) {
+    # no feature has a variance (all failed or with zero residual variance): no prior, nothing to moderate
+    squeezed_var <- list(var.post = rep(NA_real_, nrow(contrast_df)), var.prior = NA_real_, df.prior = NA_real_)
+  } else {
+    squeezed_var <- .squeeze_var(contrast_df$sigma^2, contrast_df[[df]], robust)
+  }
   if (all(is.infinite(squeezed_var$df.prior))) {
-    squeezed_var$df.prior <- mean(contrast_df[[df]]) * nrow(contrast_df) / 10
+    # count only rows with a variance; NA variances (zero residual variance, failed fits) are not in the prior
+    squeezed_var$df.prior <- mean(contrast_df[[df]], na.rm = TRUE) * sum(!is.na(contrast_df$sigma)) / 10
   }
   if (!is.null(variance_floor)) {
     bounded <- !is.na(squeezed_var$var.post) & squeezed_var$var.post < variance_floor
@@ -54,7 +55,7 @@ moderated_p_limma <- function(
     dplyr::mutate(
       moderated.std.error = .data$std.error * sqrt(.data$moderated.var.post) / .data$sigma,
       moderated.statistic = .data$statistic * .data$sigma / sqrt(.data$moderated.var.post),
-      moderated.df.total = !!sym(df) + .data$moderated.df.prior,
+      moderated.df.total = .data[[df]] + .data$moderated.df.prior,
       moderated.p.value = 2 * pt(abs(.data$moderated.statistic), df = .data$moderated.df.total, lower.tail = FALSE)
     )
 
@@ -62,6 +63,46 @@ moderated_p_limma <- function(
   contrast_df$moderated.conf.low <- contrast_df[[estimate]] - conf_quantile * contrast_df$moderated.std.error
   contrast_df$moderated.conf.high <- contrast_df[[estimate]] + conf_quantile * contrast_df$moderated.std.error
   dplyr::ungroup(contrast_df)
+}
+
+#' limma::squeezeVar() with its zero-variance warnings classified
+#'
+#' limma's prior fit warns only about exactly zero variances: when they are more than half of the variances
+#' ("eBayes unreliable") and when it offsets them from zero. Detection models (binomial_firth_nested,
+#' hurdle_nested) keep zero dispersions by design, so a few zeros are a note (a message, hidden with
+#' `prolfqua.verbose = FALSE`); a zero median is a `prolfqua_fit_failed` warning. Results are unchanged.
+#' @param variance residual variances
+#' @param df residual degrees of freedom
+#' @param robust passed to [limma::squeezeVar()]
+#' @return the [limma::squeezeVar()] result
+#' @noRd
+.squeeze_var <- function(variance, df, robust) {
+  used <- is.finite(variance) & is.finite(df) & df > 1e-15
+  n_zero <- sum(variance[used] == 0)
+  withCallingHandlers(
+    limma::squeezeVar(variance, df = df, robust = robust),
+    warning = function(w) {
+      if (n_zero == 0L) {
+        return()
+      }
+      if (stats::median(variance[used]) > 0) {
+        inform_prolfqua(
+          "variance moderation: ",
+          n_zero,
+          " of ",
+          sum(used),
+          " variances are zero and were offset from zero to ",
+          "estimate the prior"
+        )
+      } else {
+        rlang::warn(
+          paste0("variance moderation: ", n_zero, " of ", sum(used), " variances are zero; the prior is unreliable"),
+          class = "prolfqua_fit_failed"
+        )
+      }
+      invokeRestart("muffleWarning")
+    }
+  )
 }
 
 #' Finalize moderated contrast columns (prune raw stats, promote moderated, FDR).
@@ -125,9 +166,12 @@ moderated_p_limma <- function(
 }
 
 
-#' adjust columns
+#' Adjust p-values for multiple testing
 #'
-#' @return The computed result.
+#' Benjamini-Hochberg false discovery rate, computed separately within each contrast (or other group).
+#'
+#' @return `contrast_df`, ungrouped, with the Benjamini-Hochberg adjusted p-values in the column `newname`,
+#'   adjusted within each group of `group_by_col`.
 #' @export
 #' @param contrast_df data.frame with p-values to adjust
 #' @param column name of column containing p-values
@@ -158,138 +202,76 @@ adjust_p_values <- function(
 ) {
   grouped_df <- contrast_df |>
     dplyr::group_by(across(all_of(group_by_col)))
-  adjusted_df <- dplyr::mutate(grouped_df, !!newname := p.adjust(!!sym(column), method = "BH"))
-  return(adjusted_df)
+  adjusted_df <- dplyr::mutate(grouped_df, !!newname := p.adjust(.data[[column]], method = "BH"))
+  dplyr::ungroup(adjusted_df)
 }
 
 
 # ROPECA ----
 
-#' p-value of protein from p.value of the median fold change peptide.
+#' Protein p-value from the p-value of the median fold-change peptide
+#' @param median.p.value median of the peptide p-values of a protein
+#' @param n.obs number of peptides
 #' @param max.n limit number of peptides per protein.
-#' @export
-#' @family modelling
-#' @keywords internal
-#' @examples
-#' plot(get_p_values_pbeta(0.1,1:10,10), ylim=c(0,0.1))
-#' plot(get_p_values_pbeta(0.1,1:10,3), ylim=c(0,0.1))
-#' plot(get_p_values_pbeta(0.3,1:30, 3), ylim=c(0,0.1))
-#' abline(h=.05,col = 2)
-#' plot(seq(0.0,1.0,length=30),get_p_values_pbeta(seq(0.0,1.0,length=30),rep(10,30)))
-#' abline(0,1)
-#' plot(seq(0.0,1.0,length=30),get_p_values_pbeta(seq(0.0,1.0,length=30),rep(10,30),3))
-#' abline(0,1)
-#' testthat::expect_equal(get_p_values_pbeta(0.3,10, 3),0.216, tolerance = 1e-4)
-#' testthat::expect_equal(get_p_values_pbeta(0,10, 3),0, tolerance = 1e-4)
-#' testthat::expect_equal(get_p_values_pbeta(1,10, 3),1, tolerance = 1e-4)
-#' testthat::expect_equal(get_p_values_pbeta(1,10, 3),get_p_values_pbeta(1,3, 10), tolerance = 1e-4)
-#'
-get_p_values_pbeta <- function(median.p.value, n.obs, max.n = 10) {
+#' @return a numeric vector of p-values, the beta-distribution probability that the median of
+#'   `min(n.obs, max.n)` uniform p-values is at most `median.p.value`
+#' @noRd
+.get_p_values_pbeta <- function(median.p.value, n.obs, max.n = 10) {
   # beta distribution of the median of n.obs uniform p-values; both shapes equal n.obs / 2 + 0.5
   shape <- pmin(n.obs, max.n) / 2 + 0.5
   pbeta(median.p.value, shape1 = shape, shape2 = shape)
 }
 
 
-#' compute protein level fold changes and p.values (using beta distribution)
+#' Compute protein-level fold changes and p-values using the beta distribution
+#'
 #' takes p-value of the scaled p-value
 #'
 #' @param contrasts_data data frame
 #' @param contrast name of column with contrast identifier
-#' @param subject_id name of column with typically protein Id
+#' @param feature_id name of column with typically protein Id
 #' @param estimate name of column with effect size estimate
 #' @param statistic statistic name of column with statistic (typically t-statistics)
 #' @param p.value name of column with moderated.p.value
 #' @param max.n used to limit the number of peptides in probability computation.
-#' @export
-#' @family modelling
-#' @keywords internal
 #' @return data.frame with columns
 #'
-#'
-#' @examples
-#'
-#' set.seed(10)
-#' nrPep <- 10000
-#' nrProtein <- 800
-#' p.value <- runif(nrPep)
-#' estimate <- rnorm(nrPep)
-#' avgAbd <- runif(nrPep)
-#' protein_Id <- sample(1:800, size = nrPep,
-#'   replace = TRUE, prob = dexp(seq(0,5,length = 800)))
-#'
-#' plot(table(table(protein_Id)))
-#'
-#' testdata <- data.frame(contrast = "contrast1",
-#'   protein_Id = protein_Id,
-#'   estimate = estimate,
-#'   pseudo_estimate = estimate,
-#'   p.value = p.value,
-#'   avgAbd = avgAbd )
-#'
-#' xx30 <- summary_ROPECA_median_p_scaled(testdata,
-#'                                     subject_id = "protein_Id",
-#'                                     estimate = "estimate",
-#'                                     p.value = "p.value",
-#'                                     max.n = 30)
-#'
-#' xx2 <- summary_ROPECA_median_p_scaled(testdata,
-#'                                     subject_id = "protein_Id",
-#'                                     estimate = "estimate",
-#'                                     p.value = "p.value",
-#'                                     max.n = 1)
-#'
-#' testthat::expect_equal(mad(xx2$estimate, na.rm = TRUE),0.384409, tolerance = 1e-4)
-#' testthat::expect_equal(median(xx2$estimate), -0.006874857, tolerance = 1e-4)
-#' testthat::expect_equal(xx2$beta.based.significance[1],0.819, tolerance = 1e-3)
-#' testthat::expect_equal(xx2$beta.based.significance[2],0.9234362,tolerance = 1e-3)
-#'
-#' # Uniform distribution
-#' hist(testdata$p.value)
-#' hist(xx30$median.p.scaled, breaks = 20)
-#' hist(xx2$median.p.scaled, breaks = 20)
-#' # shows that beta.based.significance has NO uniform distribution
-#' # although H0 is true for all cases.
-#'
-#' hist(xx30$beta.based.significance, breaks = 20)
-#' hist(xx2$beta.based.significance, breaks = 20)
-#'
-#' hist(xx2$median.p.value, breaks = 20)
-#' hist(xx2$beta.based.significance, breaks = 20)
-#' hist(estimate)
-#'
-summary_ROPECA_median_p_scaled <- function(
+#' @srrstats {G5.4a} ROPECA (ropeca_nested) is a derivation of PECA/ROPECA: per-peptide linear models, the median
+#'   peptide fold change and a beta-distribution p-value of the median scaled p-value. test-Contrasts.R compares it
+#'   with an independent per-peptide `stats::lm()`, median and `pbeta()` calculation and pins its conservative null.
+#' @noRd
+.summary_ropeca_median_p_scaled <- function(
   contrasts_data,
   contrast = "contrast",
-  subject_id = "protein_Id",
-  estimate = "diff",
+  feature_id = "protein_Id",
+  estimate = "estimate",
   statistic = "statistic",
   p.value = "moderated.p.value",
   max.n = 10
 ) {
   contrasts_data <- contrasts_data |>
     dplyr::mutate(
-      scaled.p = ifelse(!!sym(estimate) > 0, 1 - !!sym(p.value), !!sym(p.value) - 1)
+      scaled.p = ifelse(.data[[estimate]] > 0, 1 - .data[[p.value]], .data[[p.value]] - 1)
     )
 
   summarized.protein <- contrasts_data |>
-    group_by(across(all_of(c(subject_id, contrast)))) |>
+    group_by(across(all_of(c(feature_id, contrast)))) |>
     dplyr::summarize(
       n = dplyr::n(),
       n_not_na = sum(!is.na(.data$scaled.p)),
-      mad.estimate = mad(!!sym(estimate), na.rm = TRUE),
-      estimate = median(!!sym(estimate), na.rm = TRUE),
-      statistic = median(!!sym(statistic), na.rm = TRUE),
+      mad.estimate = mad(.data[[estimate]], na.rm = TRUE),
+      estimate = median(.data[[estimate]], na.rm = TRUE),
+      statistic = median(.data[[statistic]], na.rm = TRUE),
       median.p.scaled = median(.data$scaled.p, na.rm = TRUE),
-      avgAbd = median(.data$avgAbd, na.rm = TRUE)
+      avg_abundance = median(.data$avg_abundance, na.rm = TRUE)
     )
 
   summarized.protein <- summarized.protein |>
     dplyr::mutate(
       median.p.value = 1 - abs(.data$median.p.scaled),
-      beta.based.significance = get_p_values_pbeta(.data$median.p.value, .data$n_not_na, max.n = max.n),
+      beta.based.significance = .get_p_values_pbeta(.data$median.p.value, .data$n_not_na, max.n = max.n),
       n.beta = pmin(.data$n_not_na, max.n),
-      isSingular = FALSE
+      is_singular = FALSE
     )
-  return(ungroup(summarized.protein))
+  ungroup(summarized.protein)
 }

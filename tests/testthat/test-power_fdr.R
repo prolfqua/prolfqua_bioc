@@ -146,18 +146,37 @@ test_that("small prior df quadrature agrees with integrated normal-mixture power
 })
 
 test_that("LFQData pilot planning pools observed within-group variances", {
-  sim <- sim_lfq_data_protein_config(Nprot = 20, seed = 42)
-  lfq <- LFQData$new(sim$data, sim$config)$get_Transformer()$log2()$lfq
-  pooled <- poolvar(summarize_stats(lfq), lfq$get_config())
+  sim <- sim_lfq_data(n_proteins = 20, seed = 42)
+  lfq <- LFQData$new(sim$data, sim$config)
+  pooled <- .poolvar(.summarize_stats(lfq), lfq$get_config())
   expected <- power_fdr_prior_n(pooled$var, pooled$df, delta_mean = 0.1, max_n = 30)
-  actual <- lfq$get_Stats(stats = "all")$power_fdr_pilot(delta_mean = 0.1, max_n = 30)
+  actual <- lfq$get_stats(stats = "all")$power_fdr_pilot(delta_mean = 0.1, max_n = 30)
   expect_equal(actual, expected)
-  expect_equal(lfq$get_Stats(stats = "interaction")$power_fdr_pilot(0.1, max_n = 30), expected)
-  expect_equal(sum(pooled$df), sum(pmax(summarize_stats(lfq)$nrMeasured - 1, 0)))
+  expect_equal(lfq$get_stats(stats = "interaction")$power_fdr_pilot(0.1, max_n = 30), expected)
+  expect_equal(sum(pooled$df), sum(pmax(.summarize_stats(lfq)$nrMeasured - 1, 0)))
   data <- lfq$data_long()
   first <- !duplicated(data[, c(lfq$hierarchy_keys(), lfq$relevant_factor_keys())])
   lfq$set_data(data[first, ])
-  expect_error(lfq$get_Stats()$power_fdr_pilot(0.1), "needs replicates", class = "prolfqua_error_bad_argument")
+  expect_error(lfq$get_stats()$power_fdr_pilot(0.1), "needs replicates", class = "prolfqua_error_bad_argument")
+})
+
+test_that("pooled variances equal the per-feature computation, also without replicates or measurements", {
+  config <- sim_lfq_data(n_proteins = 2, seed = 1)$config
+  res1 <- tibble::tibble(
+    protein_Id = c("P2", "P2", "P1", "P1", "P3", "P3", "P4", "P4"),
+    group_ = rep(c("A", "B"), 4),
+    nrMeasured = c(3L, 2L, 4L, 1L, 1L, 0L, 0L, 0L),
+    meanAbundance = c(10, 12, 9, 8, 7, NaN, NaN, NaN),
+    var = c(1, 2, 0.5, NA, NA, NA, NA, NA)
+  )
+  features <- split(res1, factor(res1$protein_Id, levels = unique(res1$protein_Id)))
+  expected <- dplyr::bind_rows(lapply(features, .compute_pooled))
+  actual <- .poolvar(res1, config)
+  expect_identical(actual$protein_Id, c("P2", "P1", "P3", "P4"))
+  expect_identical(as.data.frame(actual[names(expected)]), expected)
+  expect_identical(actual$group_, rep("pooled", 4))
+  expect_identical(actual$n, c(5L, 4L, 0L, 0L))
+  expect_identical(actual$mean[3:4], c(7, NaN))
 })
 
 fdr_reference <- function(fun, ...) {
@@ -187,9 +206,8 @@ test_that("fixed-effect FDR sample sizes agree with ssize.fdr on a grid", {
   }
 })
 
-test_that("variance-prior FDR sample sizes agree with stable ssize.fdr cases", {
-  skip_if_not_installed("ssize.fdr")
-  grid <- expand.grid(df_prior = c(4, 12, 40), delta_se = c(0, 0.3), pi0 = c(0.9, 0.95))
+# each row: power_fdr_prior_n() within one sample of ssize.fdr::ssize.twoSampVary() on 5,000 F-distributed variances
+expect_prior_ssize_agrees <- function(grid) {
   for (i in seq_len(nrow(grid))) {
     x <- grid[i, ]
     var <- 0.5 * stats::qf((seq_len(5000) - 0.5) / 5000, df1 = 8, df2 = x$df_prior)
@@ -205,4 +223,63 @@ test_that("variance-prior FDR sample sizes agree with stable ssize.fdr cases", {
     )
     expect_lte(abs(actual$N - unname(reference$ssize[1, "ssize"])), 1)
   }
+}
+
+prior_ssize_grid <- expand.grid(df_prior = c(4, 12, 40), delta_se = c(0, 0.3), pi0 = c(0.9, 0.95))
+# delta_se > 0 integrates over the effect distribution, about 3 s per case
+prior_ssize_standard <- prior_ssize_grid$delta_se == 0 |
+  (prior_ssize_grid$df_prior == 12 & prior_ssize_grid$pi0 == 0.9)
+
+test_that("variance-prior FDR sample sizes agree with stable ssize.fdr cases", {
+  skip_if_not_installed("ssize.fdr")
+  expect_prior_ssize_agrees(prior_ssize_grid[prior_ssize_standard, ])
+})
+
+test_that("variance-prior FDR sample sizes agree with ssize.fdr on the full grid", {
+  skip_if_not_extended()
+  skip_if_not_installed("ssize.fdr")
+  expect_prior_ssize_agrees(prior_ssize_grid[!prior_ssize_standard, ])
+})
+
+test_that("power methods error on untransformed data", {
+  x <- as_untransformed(sim_lfq_data(n_proteins = 5, seed = 42))
+  stats <- LFQData$new(x$data, x$config)$get_stats()
+  expect_error(stats$power_t_test_quantiles(), "power_t_test_quantiles", class = "prolfqua_error_bad_argument")
+  expect_error(stats$power_t_test(), "power_t_test", class = "prolfqua_error_bad_argument")
+  expect_error(stats$power_fdr_pilot(delta_mean = 0.1), "power_fdr_pilot", class = "prolfqua_error_bad_argument")
+})
+
+test_that("lfq_power_t_test_proteins gives the power.t.test sample size, floored at min.n", {
+  stats_res <- data.frame(protein_Id = c("tiny", "unit"), sd = c(0.01, 1))
+  res <- .lfq_power_t_test_proteins(stats_res, delta = 1, power = 0.8, sig.level = 0.05, min.n = 1.5)
+  # n for delta = sd = 1 at 80% power and 5% two-sided level
+  expect_equal(res$N_exact[res$protein_Id == "unit"], 16.71476814, tolerance = 1e-8)
+  expect_equal(res$N[res$protein_Id == "unit"], 17)
+  # a standard deviation below the floor gives the floor sample size
+  expect_equal(res$N_exact[res$protein_Id == "tiny"], 1.5, tolerance = 1e-4)
+  expect_equal(res$N[res$protein_Id == "tiny"], 2)
+  # one row per protein and delta
+  expect_equal(nrow(.lfq_power_t_test_proteins(stats_res, delta = c(0.5, 1, 2))), 6)
+})
+
+test_that("LFQDataStats power methods equal power.t.test on the protein and quantile standard deviations", {
+  x <- sim_lfq_data(n_proteins = 20, with_missing = FALSE, seed = 42)
+  lfq <- LFQData$new(x$data, x$config)
+  stats <- lfq$get_stats()
+
+  per_protein <- stats$power_t_test(delta = 1)
+  row <- per_protein[which.max(per_protein$sd), ]
+  expect_equal(row$N_exact, stats::power.t.test(delta = 1, sd = row$sd, power = 0.8)$n, tolerance = 1e-6)
+  expect_equal(nrow(per_protein), nrow(stats::na.omit(stats$stats())))
+
+  quantiles <- stats$power_t_test_quantiles(probs = c(0.5, 0.9), delta = 1)
+  expect_true(all(quantiles$probs %in% c(0.5, 0.9)))
+  q <- quantiles[which.max(quantiles$quantiles), ]
+  expect_equal(
+    unname(q$N_exact),
+    stats::power.t.test(delta = 1, sd = unname(q$quantiles), power = 0.8)$n,
+    tolerance = 1e-6
+  )
+  # larger standard deviations need more samples
+  expect_true(all(diff(quantiles$N_exact[order(quantiles$quantiles)]) >= 0))
 })

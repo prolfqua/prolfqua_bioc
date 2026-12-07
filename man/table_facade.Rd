@@ -2,7 +2,7 @@
 % Please edit documentation in R/utilities.R
 \name{table_facade}
 \alias{table_facade}
-\title{table facade to easily switch implementations}
+\title{Format a table for reports (deprecated)}
 \usage{
 table_facade(df, caption, digits = getOption("digits"), kable = TRUE)
 }
@@ -13,26 +13,12 @@ table_facade(df, caption, digits = getOption("digits"), kable = TRUE)
 
 \item{digits}{number of digits (default from options)}
 
-\item{kable}{if TRUE use knitr::kable}
+\item{kable}{if TRUE use knitr::kable (requires knitr)}
 }
 \value{
-The requested plot, table, or transformed object.
+as \code{\link[=format_table]{format_table()}}
 }
 \description{
-table facade to easily switch implementations
+Deprecated: use \code{\link[=format_table]{format_table()}}.
 }
-\examples{
-table_facade(head(iris, 3), caption = "Iris preview")
-}
-\seealso{
-Other utilities:
-\code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=get_uniprot_id_from_fasta_header]{get_uniprot_id_from_fasta_header()}},
-\code{\link[=is_contaminant]{is_contaminant()}},
-\code{\link[=is_decoy]{is_decoy()}},
-\code{\link[=matrix_to_tibble]{matrix_to_tibble()}},
-\code{\link[=multigroup_volcano]{multigroup_volcano()}},
-\code{\link[=pairs_smooth]{pairs_smooth()}},
-\code{\link[=panel_cor]{panel_cor()}}
-}
-\concept{utilities}
+\keyword{internal}

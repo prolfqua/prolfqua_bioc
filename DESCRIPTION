@@ -1,47 +1,58 @@
 Package: prolfqua
 Type: Package
-Title: Proteomics Label Free Quantification
-Version: 1.1.0
+Title: Differential Abundance Analysis for Proteomics
+Version: 1.1.1
 Authors@R: c(
     person("Witold", "Wolski",
         email = "witold.wolski@fgcz.uzh.ch",
-        role = "aut",
+        role = c("aut", "cre"),
         comment = c(ORCID = "0000-0002-6468-120X")),
+    person("Christian", "Panse",
+        email = "cp@fgcz.ethz.ch",
+        role = "ctb",
+        comment = c(ORCID = "0000-0003-1975-3064")),
+    person("Jonas", "Grossmann",
+        role = "ctb",
+        comment = c(ORCID = "0000-0002-6899-9020")),
     person("Functional Genomics Center Zurich",
         role = "fnd",
         comment = c(ROR = "04tgr1802")),
-    person("Christian", "Panse",
-        email = "cp@fgcz.ethz.ch",
-        role = "cre",
-        comment = c(ORCID = "0000-0003-1975-3064")))
-Description: Covers the steps of a mass spectrometry based label-free
-    quantification (LFQ) analysis: quality control, normalization, aggregation
-    of peptides to proteins, modelling, hypothesis testing and sample size
-    estimation. A single function, build_contrast_analysis(), fits a model per
+    person("University of Zurich",
+        role = "cph",
+        comment = c(ROR = "02crff812")))
+Description: Differential abundance analysis of mass spectrometry based
+    proteomics data, with the steps around it: quality control, normalization,
+    aggregation of peptides to proteins, modelling, hypothesis testing and
+    sample size estimation. A single function, build_contrast_analysis(), fits a model per
     protein and computes contrasts with one of many methods: linear, robust and
     rank-based regression, 'limma' and 'limma'-voom, 'DEqMS' variance
     moderation, the detection probability model of 'limpa', Firth logistic and
-    binomial models of detection, mixed models and ROPECA on peptide-level
-    data, a hurdle model combining intensity and detection, and variants that
+    binomial models of detection, mixed models and a median-peptide test
+    derived from ROPECA on peptide-level data, a hurdle model combining
+    intensity and detection, and variants that
     impute groups without observations at the limit of detection. All methods
     return their results through the same interface and columns, so they can be
     compared and combined. Models simple designs with one explanatory variable
-    as well as experiments with several factors. Developed while analysing
-    dozens of proteomics datasets at the Functional Genomics Center Zurich.
+    as well as experiments with several factors. Intended for proteomics core
+    facilities and researchers analysing protein or peptide intensities
+    quantified with MaxQuant, DIA-NN, Spectronaut, FragPipe or similar
+    software. Developed while analysing dozens of proteomics datasets at the
+    Functional Genomics Center Zurich.
 License: MIT + file LICENSE
 Encoding: UTF-8
+Language: en-GB
 VignetteBuilder: knitr
 URL: https://github.com/fgcz/prolfqua,
     https://fgcz.github.io/prolfqua/
 BugReports: https://github.com/fgcz/prolfqua/issues
 Imports:
-    dplyr,
-    ggplot2,
+    dplyr (>= 1.1.1),
+    ggplot2 (>= 3.4.0),
     ggrepel,
     limma,
     MASS,
     methods,
-    purrr,
+    purrr (>= 1.0.0),
     R6,
     rlang,
     stringi,
@@ -57,6 +68,7 @@ Suggests:
     covr,
     crosstalk,
     cyclocomp,
+    data.table,
     devtools,
     ggbeeswarm,
     goodpractice,
@@ -77,12 +89,13 @@ Suggests:
     rmarkdown,
     roxygen2,
     S4Vectors,
+    srr,
     ssize.fdr,
     SummarizedExperiment,
     testthat,
     UpSetR,
     vsn
-Roxygen: list(r6 = TRUE, roclets = c("collate", "namespace", "rd", "srr::srr_stats_roclet"))
+Roxygen: list(markdown = TRUE, r6 = TRUE, roclets = c("collate", "namespace", "rd", "srr::srr_stats_roclet"))
 Depends: 
     R (>= 4.6)
 biocViews: MassSpectrometry, Proteomics, Metabolomics, Normalization, Preprocessing, QualityControl, FunctionalGenomics, Regression

@@ -1,7 +1,7 @@
 # Binomial detection model ----
 
 #' Count detected and undetected child features per parent and sample
-#' @param lfqdata LFQData containing the measurements and configuration
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @noRd
 .summarize_detection_counts <- function(lfqdata) {
   if (!inherits(lfqdata, "LFQData")) {
@@ -9,9 +9,8 @@
   }
   bin_resp <- lfqdata$get_config()$bin_resp
   grouping <- unique(c(
-    lfqdata$subject_id(),
+    lfqdata$feature_id(),
     lfqdata$sample_name(),
-    lfqdata$isotope_label(),
     lfqdata$factor_keys()
   ))
 
@@ -25,7 +24,7 @@
     dplyr::mutate(undetected = .data$available - .data$detected)
 
   if (!isTRUE(all(counts$detected >= 0L) && all(counts$undetected >= 0L))) {
-    abort_prolfqua("internal error: negative detection counts")
+    abort_prolfqua("Internal error: detection counts are negative.")
   }
   counts
 }
@@ -56,7 +55,6 @@
 #' to Firth's bias-reducing penalty.
 #'
 #' @return An R6 class generator.
-#' @export
 #' @examples
 #' dat <- data.frame(
 #'   group_ = factor(rep(c("A", "B"), each = 4)),
@@ -68,9 +66,7 @@
 #' coefficients(fit)
 #' @srrstats {G5.8d} Tests reject inappropriate hierarchy, rank deficiency, insufficient residual df and too few PCA
 #'   samples.
-#' @srrstatsTODO {RE7.0} Tests exercise collinearity in binomial/rfit designs; limit: lm/limma coverage is incomplete.
-#' @srrstatsTODO {RE7.0a} Binomial/rfit tests check deficient-design behavior; a shared lm/limma rejection test is
-#'   absent.
+#' @noRd
 StrategyBinomial <- R6::R6Class(
   "StrategyBinomial",
   inherit = StrategyBase,
@@ -84,25 +80,40 @@ StrategyBinomial <- R6::R6Class(
     #'   \code{"~ group_"}
     #' @param prior_count non-negative symmetric pseudo-count
     #' @param model_name model identity
-    initialize = function(modelstr, prior_count = 0.1, model_name = "binomial_nested") {
+    #' @param control named list of convergence controls, see \code{strategy_binomial}
+    initialize = function(modelstr, prior_count = 0.1, model_name = "binomial_nested", control = list()) {
       prior_count <- .validate_binomial_prior_count(prior_count)
-      super$initialize(paste("cbind(.detected, .undetected)", modelstr), model_name)
+      super$initialize(paste("cbind(.detected, .undetected)", modelstr), model_name, control = control)
       self$prior_count <- prior_count
-    }
+    },
+
+    #' @description Never flags: a zero Pearson dispersion (identical detection pattern within groups) is bounded
+    #'   below by the binomial variance (\code{binomial_bound}), which keeps the test defined
+    #' @param sigma Pearson residual scales
+    #' @param scale unused
+    zero_residual_variance = function(sigma, scale) rep(FALSE, length(sigma))
   ),
   private = list(
+    control_defaults = function() list(epsilon = 1e-8, maxit = 25),
+    # controls of the inner glm fit
+    glm_control = function() self$control,
     prepare = function(x) {
       x$.detected <- x$detected + self$prior_count
       x$.undetected <- x$undetected + self$prior_count
       x
     },
     fit = function(x) {
-      model <- stats::glm(self$formula, data = x, family = stats::quasibinomial())
+      model <- stats::glm(
+        self$formula,
+        data = x,
+        family = stats::quasibinomial(),
+        control = do.call(stats::glm.control, private$glm_control())
+      )
       if (anyNA(stats::coef(model)) || model$rank < length(stats::coef(model))) {
-        abort_prolfqua("binomial design is rank-deficient")
+        abort_prolfqua("The binomial design is rank-deficient.")
       }
       if (stats::df.residual(model) < 2L) {
-        abort_prolfqua("binomial model requires at least two residual degrees of freedom")
+        abort_prolfqua("The binomial model needs at least two residual degrees of freedom.")
       }
       model
     }
@@ -112,23 +123,29 @@ StrategyBinomial <- R6::R6Class(
 
 #' Create a quasibinomial detection-count strategy
 #'
+#' Models, per protein, how many of its peptides are detected in each sample with a quasibinomial GLM; a small
+#' pseudo-count avoids infinite estimates when all or none are detected. Used by the `binomial_nested` method.
+#'
 #' @param modelstr right-hand-side model formula
 #' @param prior_count non-negative symmetric pseudo-count
 #' @param model_name model identity
-#' @return A \code{\link{StrategyBinomial}} object.
-#' @export
+#' @param control \code{epsilon} (default 1e-8) and \code{maxit} (default 25) of \code{\link[stats]{glm.control}}:
+#'   the relative deviance change that stops IRLS and its iteration limit; relative, so independent of the
+#'   number of detections, and glm's own defaults.
+#' @return A \code{StrategyBinomial} object.
 #' @examples
 #' strategy <- strategy_binomial("~ group_", prior_count = 0.1)
 #' strategy$formula
-strategy_binomial <- function(modelstr, prior_count = 0.1, model_name = "binomial_nested") {
-  StrategyBinomial$new(modelstr, prior_count, model_name)
+#' @noRd
+strategy_binomial <- function(modelstr, prior_count = 0.1, model_name = "binomial_nested", control = list()) {
+  StrategyBinomial$new(modelstr, prior_count, model_name, control = control)
 }
 
 
 #' Firth-penalized quasibinomial detection-count strategy
 #'
 #' Fits detected and undetected child-feature counts like
-#' \code{\link{StrategyBinomial}}, but replaces the fixed pseudo-count with
+#' \code{StrategyBinomial}, but replaces the fixed pseudo-count with
 #' Firth's bias reduction: each count row gets \eqn{h/2} added to both outcomes,
 #' where \eqn{h} is its hat value at the fitted probabilities, iterated to
 #' convergence. The coefficients are Firth's penalized maximum-likelihood
@@ -137,7 +154,6 @@ strategy_binomial <- function(modelstr, prior_count = 0.1, model_name = "binomia
 #' is estimated from the scatter of the counts between samples.
 #'
 #' @return An R6 class generator.
-#' @export
 #' @examples
 #' dat <- data.frame(
 #'   group_ = factor(rep(c("A", "B"), each = 4)),
@@ -147,6 +163,7 @@ strategy_binomial <- function(modelstr, prior_count = 0.1, model_name = "binomia
 #' strategy <- StrategyBinomialFirth$new("~ group_")
 #' fit <- strategy$model_fun(dat)
 #' coefficients(fit)
+#' @noRd
 StrategyBinomialFirth <- R6::R6Class(
   "StrategyBinomialFirth",
   inherit = StrategyBinomial,
@@ -155,20 +172,25 @@ StrategyBinomialFirth <- R6::R6Class(
     #' @param modelstr right-hand-side model formula, for example
     #'   \code{"~ group_"}
     #' @param model_name model identity
-    initialize = function(modelstr, model_name = "binomial_firth_nested") {
-      super$initialize(modelstr, prior_count = 0, model_name = model_name)
+    #' @param control named list of convergence controls, see \code{strategy_binomial_firth}
+    initialize = function(modelstr, model_name = "binomial_firth_nested", control = list()) {
+      super$initialize(modelstr, prior_count = 0, model_name = model_name, control = control)
     }
   ),
   private = list(
+    control_defaults = function() list(maxit = 100, tol = 1e-8),
+    # the inner glm fits keep glm's defaults; the controls apply to the Firth iteration
+    glm_control = function() list(),
     fit = function(x) {
       trials <- x$detected + x$undetected
       hat <- rep(1, nrow(x))
       previous <- NULL
-      for (iteration in seq_len(100)) {
+      for (iteration in seq_len(self$control$maxit)) {
         x$.detected <- x$detected + hat / 2
         x$.undetected <- x$undetected + hat / 2
         model <- super$fit(x)
-        if (!is.null(previous) && max(abs(stats::coef(model) - previous)) < 1e-8) {
+        if (!is.null(previous) && max(abs(stats::coef(model) - previous)) < self$control$tol) {
+          model$firth_iterations <- iteration
           return(model)
         }
         previous <- stats::coef(model)
@@ -176,7 +198,7 @@ StrategyBinomialFirth <- R6::R6Class(
         weight <- trials * stats::fitted(model) * (1 - stats::fitted(model))
         hat <- weight * rowSums((design %*% solve(crossprod(design, weight * design))) * design)
       }
-      abort_prolfqua("Firth iteration did not converge")
+      abort_prolfqua("The Firth iteration did not converge.")
     }
   )
 )
@@ -184,13 +206,19 @@ StrategyBinomialFirth <- R6::R6Class(
 
 #' Create a Firth-penalized quasibinomial detection-count strategy
 #'
+#' As `strategy_binomial()`, with Firth's penalty instead of a pseudo-count, so estimates stay finite when all or
+#' none of a protein's peptides are detected. Used by the `binomial_firth_nested` method.
+#'
 #' @param modelstr right-hand-side model formula
 #' @param model_name model identity
-#' @return A \code{\link{StrategyBinomialFirth}} object.
-#' @export
+#' @param control \code{maxit} (default 100) and \code{tol} (default 1e-8): iteration limit of the Firth
+#'   adjustment and the largest coefficient change (log odds) that stops it; log odds of detection range over
+#'   about -10 to 10, so 1e-8 is far below any reported precision.
+#' @return A \code{StrategyBinomialFirth} object.
 #' @examples
 #' strategy <- strategy_binomial_firth("~ group_")
 #' strategy$formula
-strategy_binomial_firth <- function(modelstr, model_name = "binomial_firth_nested") {
-  StrategyBinomialFirth$new(modelstr, model_name)
+#' @noRd
+strategy_binomial_firth <- function(modelstr, model_name = "binomial_firth_nested", control = list()) {
+  StrategyBinomialFirth$new(modelstr, model_name, control = control)
 }

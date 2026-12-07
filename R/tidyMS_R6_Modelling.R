@@ -28,21 +28,17 @@ sigma.rlm <- function(object, ...) {
   sqrt(sum(object$w * object$resid^2) / (sum(object$w) - object$rank))
 }
 
-#' Base class for per-subject model strategies
+#' Base class for per-feature model strategies
 #'
-#' Holds the fields, constructor and default methods shared by \code{\link{StrategyLM}},
-#' \code{\link{StrategyRLM}}, \code{\link{StrategyLmer}}, \code{\link{StrategyRfit}},
-#' \code{\link{StrategyLogistf}} and \code{\link{StrategyBinomial}}. A subclass implements the private
+#' Holds the fields, constructor and default methods shared by \code{StrategyLM},
+#' \code{StrategyRLM}, \code{StrategyLmer}, \code{StrategyRfit},
+#' \code{StrategyLogistf} and \code{StrategyBinomial}. A subclass implements the private
 #' \code{fit(x)} method and overrides only the methods that differ.
 #'
 #' @return An R6 class generator.
 #' @keywords internal
-#' @srrstatsTODO {RE2.4} StrategyBase flags singular fits after fitting; limit: there is no common preprocessing
-#'   dependency check.
-#' @srrstatsTODO {RE2.4a} Some strategies detect deficient rank; there is no shared upfront predictor-collinearity
-#'   diagnostic.
-#' @srrstatsTODO {RE3.0} Failed fits and Firth exhaustion are reported; nonconvergence metadata is not uniform per
-#'   subject.
+#' @srrstats {RE3.0} Failed fits and warnings raised while fitting or aggregating, including non-convergence of rlm,
+#'   lmer, Firth and medpolish, give one `prolfqua_fit_failed` warning per step naming the features and the reason.
 #' @srrstats {RE4.1} Strategies expose a formula and fitting specification without fitting a model.
 StrategyBase <- R6::R6Class(
   "StrategyBase",
@@ -51,20 +47,27 @@ StrategyBase <- R6::R6Class(
     formula = NULL,
     #' @field model_name name of model
     model_name = NULL,
-    #' @field anova_df ANOVA extractor, see \code{\link{AnovaExtractor}}
+    #' @field anova_df ANOVA extractor, see \code{AnovaExtractor}
     anova_df = NULL,
+    #' @field control convergence controls passed to the fitting backend (empty for non-iterative fits)
+    control = NULL,
 
     #' @description Create a new strategy
     #' @param modelstr model formula string
     #' @param model_name name of model
-    initialize = function(modelstr, model_name = "Model") {
+    #' @param control named list of convergence controls merged over the strategy's defaults; names the
+    #'   backend does not accept raise a classed error
+    initialize = function(modelstr, model_name = "Model", control = list()) {
+      private$check_packages()
       self$formula <- .as_model_formula(modelstr)
-      self$model_name <- model_name
-      self$anova_df <- get_anova_df(test = "F")
+      self$model_name <- .assert_string(model_name)
+      self$anova_df <- .get_anova_df(test = "F")
+      allowed <- if (length(control) > 0L) private$control_names() else names(private$control_defaults())
+      self$control <- .merge_control(control, private$control_defaults(), allowed)
     },
 
-    #' @description Fit the model to one subject's data. A failed fit returns the error message.
-    #' @param x data.frame for one subject
+    #' @description Fit the model to one feature's data. A failed fit returns the error message.
+    #' @param x data.frame for one feature
     #' @param pb optional progress bar
     model_fun = function(x, pb) {
       if (!missing(pb)) {
@@ -82,8 +85,9 @@ StrategyBase <- R6::R6Class(
     },
 
     #' @description Compute contrasts from fitted model
-    #' @param ... passed to \code{\link{compute_contrast}}
-    contrast_fun = function(...) compute_contrast(...),
+    #' @param ... \code{m} (fitted model), \code{linfct} (contrast weights on its coefficients) and
+    #'   \code{confint}, the confidence level (default 0.95)
+    contrast_fun = function(...) .compute_estimable_contrast(...),
 
     #' @description Get residual degrees of freedom
     #' @param model fitted model
@@ -91,12 +95,23 @@ StrategyBase <- R6::R6Class(
 
     #' @description Get residual standard error
     #' @param model fitted model
-    sigma = function(model) stats::sigma(model)
+    sigma = function(model) stats::sigma(model),
+
+    #' @description Flag residual scales indistinguishable from zero (constant or noiseless response); their
+    #'   tests are set to NA
+    #' @param sigma residual scales, one per contrast row
+    #' @param scale response level of the same rows (average abundance)
+    zero_residual_variance = function(sigma, scale) .zero_residual_variance(sigma, scale)
   ),
   private = list(
+    # Suggests packages the backend needs, checked once when the strategy is created, not per feature
+    check_packages = function() invisible(NULL),
+    # convergence controls of the backend and their defaults; non-iterative fits have none
+    control_defaults = function() list(),
+    control_names = function() names(private$control_defaults()),
     # Input preparation that runs outside the error handler of model_fun().
     prepare = function(x) x,
-    fit = function(x) abort_prolfqua("fit is not implemented")
+    fit = function(x) abort_prolfqua("`fit()` is not implemented for this class.")
   )
 )
 
@@ -106,10 +121,8 @@ StrategyBase <- R6::R6Class(
 #' via \code{\link[lmerTest]{lmer}} and extract contrasts.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examplesIf requireNamespace("lme4", quietly = TRUE) && requireNamespace("lmerTest", quietly = TRUE)
-#' istar <- prolfqua::sim_lfq_data_peptide_config(Nprot = 10, with_missing = FALSE)
+#' istar <- prolfqua::sim_lfq_data(level = "peptide", n_proteins = 10, with_missing = FALSE)
 #' istar <- prolfqua::LFQData$new(istar$data, istar$config)
 #' istar$set_data(istar$data_long() |> dplyr::group_by(protein_Id) |>
 #'   dplyr::mutate(abundanceC = abundance - mean(abundance)) |> dplyr::ungroup())
@@ -117,6 +130,7 @@ StrategyBase <- R6::R6Class(
 #'   model_name = "random_example")
 #' mod <- build_model(istar, strat)
 #' sum(mod$model_df$has_model_fit)
+#' @noRd
 StrategyLmer <- R6::R6Class(
   "StrategyLmer",
   inherit = StrategyBase,
@@ -126,32 +140,32 @@ StrategyLmer <- R6::R6Class(
     isSingular = function(model) lme4::isSingular(model),
 
     #' @description Compute contrasts from fitted model
-    #' @param ... passed to \code{\link{compute_lmer_contrast}}
-    contrast_fun = function(...) compute_lmer_contrast(...)
+    #' @param ... \code{model} (fitted model), \code{linfct} (contrast weights on its coefficients) and
+    #'   \code{ddf}, the denominator degrees of freedom: \code{"Satterthwaite"} (default) or \code{"Kenward-Roger"}
+    contrast_fun = function(...) .compute_lmer_contrast(...)
   ),
   private = list(
-    prepare = function(x) {
-      rlang::check_installed(c("lme4", "lmerTest"), reason = "for mixed models.")
-      x
-    },
-    fit = function(x) lmerTest::lmer(self$formula, data = x)
+    check_packages = function() rlang::check_installed(c("lme4", "lmerTest"), reason = "for mixed models."),
+    control_names = function() names(formals(lme4::lmerControl)),
+    fit = function(x) lmerTest::lmer(self$formula, data = x, control = do.call(lme4::lmerControl, self$control))
   )
 )
 
 
 #' Create linear mixed-effects model strategy
 #'
-#' Convenience wrapper that creates a \code{\link{StrategyLmer}} object.
-#' @rdname strategy
-#' @export
-#' @family modelling
-#' @return a \code{\link{StrategyLmer}} object
-#' @examples
+#' Convenience wrapper that creates a \code{StrategyLmer} object.
+#' @return a \code{StrategyLmer} object
+#' @examplesIf requireNamespace("lme4", quietly = TRUE) && requireNamespace("lmerTest", quietly = TRUE)
 #' modelFunction <- strategy_lmer("abundanceC ~ group_ + (1|peptide_Id)",
 #'   model_name = "random_example")
 #' modelFunction$formula
-strategy_lmer <- function(modelstr, model_name = "Model") {
-  StrategyLmer$new(modelstr, model_name)
+#' @param control for \code{strategy_lmer()}: arguments of \code{\link[lme4]{lmerControl}}, e.g.
+#'   \code{list(optimizer = "bobyqa", optCtrl = list(maxfun = 1e5))}; default: lme4's defaults (nloptwrap,
+#'   gradient tolerance 0.002), which suit per-protein models of a few dozen observations.
+#' @noRd
+strategy_lmer <- function(modelstr, model_name = "Model", control = list()) {
+  StrategyLmer$new(modelstr, model_name, control = control)
 }
 
 #' Linear model strategy (R6 class)
@@ -161,12 +175,11 @@ strategy_lmer <- function(modelstr, model_name = "Model") {
 #' computation, ANOVA, and residual statistics.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #' strat <- StrategyLM$new("Intensity ~ condition", model_name = "parallel design")
 #' strat$formula
 #' strat$weights
+#' @noRd
 StrategyLM <- R6::R6Class(
   "StrategyLM",
   inherit = StrategyBase,
@@ -198,20 +211,18 @@ StrategyLM <- R6::R6Class(
 
 #' Create linear model strategy
 #'
-#' Convenience wrapper that creates a \code{\link{StrategyLM}} object.
-#' @rdname strategy
-#' @export
+#' Convenience wrapper that creates a \code{StrategyLM} object.
 #' @param modelstr model formula
 #' @param model_name name of model
 #' @param weights optional character string naming a column in the data
 #'   containing per-observation weights, passed to \code{\link[stats]{lm}}.
 #'   Default \code{NULL} (unweighted).
-#' @family modelling
-#' @return a \code{\link{StrategyLM}} object
+#' @return a \code{StrategyLM} object
 #' @examples
 #' tmp <- strategy_lm("Intensity ~ condition", model_name = "parallel design")
 #' tmp$formula
 #' tmp$weights
+#' @noRd
 strategy_lm <- function(modelstr, model_name = "Model", weights = NULL) {
   StrategyLM$new(modelstr, model_name, weights)
 }
@@ -223,11 +234,10 @@ strategy_lm <- function(modelstr, model_name = "Model", weights = NULL) {
 #' via \code{\link[MASS]{rlm}} and extract contrasts.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #' strat <- StrategyRLM$new("Intensity ~ condition", model_name = "parallel design")
 #' strat$formula
+#' @noRd
 StrategyRLM <- R6::R6Class(
   "StrategyRLM",
   inherit = StrategyBase,
@@ -244,23 +254,44 @@ StrategyRLM <- R6::R6Class(
     sigma = function(model) model$s
   ),
   private = list(
-    fit = function(x) MASS::rlm(self$formula, data = x, method = "M")
+    control_defaults = function() list(maxit = 20, acc = 1e-4),
+    fit = function(x) {
+      ls <- stats::lm(self$formula, data = x)
+      response <- stats::model.response(stats::model.frame(ls))
+      if (!.zero_residual_variance(stats::sigma(ls), mean(response))) {
+        return(MASS::rlm(self$formula, data = x, method = "M", maxit = self$control$maxit, acc = self$control$acc))
+      }
+      # A constant or noiseless response has no robust scale: rlm's IRLS divides residuals of floating-point
+      # noise by a scale that can underflow to zero, and on some platforms all weights and coefficients turn
+      # NA. Fit rlm to an all-zero response (exact zero scale) and carry over the least-squares estimates.
+      zero <- x
+      zero[[deparse(self$formula[[2]])]] <- 0
+      fit <- MASS::rlm(self$formula, data = zero, method = "M", maxit = self$control$maxit, acc = self$control$acc)
+      fit$coefficients <- stats::coef(ls)
+      fit$fitted.values <- stats::fitted(ls)
+      fit$residuals <- stats::residuals(ls)
+      fit$model <- ls$model
+      fit
+    }
   )
 )
 
 
 #' Create robust linear model strategy
 #'
-#' Convenience wrapper that creates a \code{\link{StrategyRLM}} object.
-#' @rdname strategy
-#' @export
-#' @family modelling
-#' @return a \code{\link{StrategyRLM}} object
+#' Convenience wrapper that creates a \code{StrategyRLM} object.
+#' @return a \code{StrategyRLM} object
 #' @examples
 #' tmp <- strategy_rlm("Intensity ~ condition", model_name = "parallel design")
 #' tmp$formula
-strategy_rlm <- function(modelstr, model_name = "Model") {
-  StrategyRLM$new(modelstr, model_name)
+#' strategy_rlm("Intensity ~ condition", control = list(maxit = 50))$control
+#' @param control for \code{strategy_rlm()}: \code{maxit} (default 20) and \code{acc} (default 1e-4), the
+#'   iteration limit and the relative change of the IRLS residuals that stops \code{\link[MASS]{rlm}}; the
+#'   criterion is relative, so it does not depend on the intensity scale, and 1e-4 is far below the precision of
+#'   log2 intensities.
+#' @noRd
+strategy_rlm <- function(modelstr, model_name = "Model", control = list()) {
+  StrategyRLM$new(modelstr, model_name, control = control)
 }
 
 
@@ -269,13 +300,12 @@ strategy_rlm <- function(modelstr, model_name = "Model") {
 #' Wraps the ANOVA extraction logic and associated column names.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #' extractor <- AnovaExtractor$new(test = "F")
 #' fit <- stats::lm(Sepal.Length ~ Species, data = iris)
 #' res <- extractor$fun(fit)
-#' stopifnot("factor" %in% colnames(res))
+#' stopifnot(all(c("term", "df", "sumsq", "statistic", "p.value") %in% colnames(res)))
+#' @noRd
 AnovaExtractor <- R6::R6Class(
   "AnovaExtractor",
   public = list(
@@ -288,30 +318,43 @@ AnovaExtractor <- R6::R6Class(
     #'   The fitted model's ANOVA method must support the chosen test.
     initialize = function(test = "F") {
       self$test <- .arg_match_prolfqua(test, c("F", "Chisq", "LRT", "Rao", "Cp"), "test")
-      self$col_pval <- switch(self$test, F = "Pr..F.", Cp = character(), "Pr..Chi.")
+      self$col_pval <- switch(self$test, Cp = character(), "p.value")
     },
     #' @description Extract ANOVA table from a fitted model
     #' @param x a fitted model
-    #' @return data.frame with factor column and ANOVA statistics
+    #' @return data.frame with a `term` column and the ANOVA statistics under broom names (`df`, `sumsq`, `meansq`,
+    #'   `statistic`, `p.value`; `df.residual`, `deviance`, `deviance.residual` where the test reports them)
     fun = function(x) {
       x <- anova(x, test = self$test)
+      known <- colnames(x) %in% names(.anova_column_names)
+      colnames(x)[known] <- .anova_column_names[colnames(x)[known]]
       colnames(x) <- make.names(colnames(x))
-      x <- data.frame(factor = rownames(x), x)
-      return(x)
+      data.frame(term = rownames(x), x)
     }
   )
 )
 
-#' anova returning dataframe
+#' broom names of the columns of anova() tables for lm, lmer (lmerTest) and glm fits
+#' @noRd
+.anova_column_names <- c(
+  Df = "df",
+  `Sum Sq` = "sumsq",
+  `Mean Sq` = "meansq",
+  `F value` = "statistic",
+  `Pr(>F)` = "p.value",
+  NumDF = "df",
+  DenDF = "df.residual",
+  Deviance = "deviance",
+  `Resid. Df` = "df.residual",
+  `Resid. Dev` = "deviance.residual",
+  `Pr(>Chi)` = "p.value"
+)
+
+#' Create an ANOVA extractor returning a data frame
 #' @param test one case-sensitive test choice: "F", "Chisq", "LRT", "Rao" or "Cp".
 #'   The fitted model's ANOVA method must support the chosen test.
-#' @return An \code{\link{AnovaExtractor}} object.
-#' @keywords internal
-#' @family modelling
-#' @export
-#' @examples
-#' x <- get_anova_df(test = "F")
-#' x <- get_anova_df(test = "Chisq")
-get_anova_df <- function(test = "F") {
+#' @return An \code{AnovaExtractor} object.
+#' @noRd
+.get_anova_df <- function(test = "F") {
   AnovaExtractor$new(test = test)
 }

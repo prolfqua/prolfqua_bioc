@@ -1,23 +1,23 @@
 # ContrastsInterface ----
 #' Base class for all Contrasts classes
+#'
+#' Defines the methods every contrast class provides. Subclasses implement `get_contrasts()`; the shared methods
+#' (`get_plotter()`, `to_wide()`, `get_rank()`, `get_ora()`, `filter_significant()`, `get_missing()`) build on it,
+#' so they behave the same for every modelling backend. Contrast objects are usually obtained from
+#' [build_contrast_analysis()].
 #' @return An R6 class generator.
 #' @export
 #' @examples
 #' int <- ContrastsInterface$new()
-#' testthat::expect_error(int$get_contrast_sides())
-#' testthat::expect_error(int$get_contrasts())
-#' testthat::expect_error(int$get_missing())
-#' # get_Plotter / to_wide / get_rank / get_ora / filter_significant call get_contrasts()
+#' # get_plotter / to_wide / get_rank / get_ora / filter_significant call get_contrasts()
 #' # internally, which is not implemented on the bare interface, so they surface that error.
-#' testthat::expect_error(int$get_Plotter())
-#' testthat::expect_error(int$to_wide())
-#' testthat::expect_error(int$get_rank())
-#' testthat::expect_error(int$get_ora())
-#' testthat::expect_error(int$filter_significant())
+#' abstract <- c("get_contrast_sides", "get_contrasts", "get_missing", "get_plotter", "to_wide",
+#'   "get_rank", "get_ora", "filter_significant")
+#' for (m in abstract) {
+#'   stopifnot(inherits(try(int[[m]](), silent = TRUE), "try-error"))
+#' }
 #' identical(int$extra_artifacts(), list())
 #' int$column_description()
-#' @srrstatsTODO {G5.3} Tests check finite imputed/limma outputs; limit: not every column/backend has an undefined-value
-#'   assertion.
 ContrastsInterface <- R6::R6Class(
   "ContrastsInterface",
   public = list(
@@ -31,53 +31,60 @@ ContrastsInterface <- R6::R6Class(
     #' LM-flavoured default on demand if a subclass has not set one.
     get_config = function() {
       if (is.null(self$config)) {
-        subject_id <- if (length(self$subject_id) > 0) self$subject_id else character()
-        self$config <- ContrastConfiguration$new(subject_id = subject_id)
+        feature_id <- if (length(self$feature_id) > 0) self$feature_id else character()
+        self$config <- ContrastConfiguration$new(feature_id = feature_id)
       }
       self$config
     },
     #' @description
     #' get table with sides of the contrast
     get_contrast_sides = function() {
-      abort_prolfqua("get_contrast_sides not implemented.")
+      abort_prolfqua("`get_contrast_sides()` is not implemented for this class.")
     },
     #' @description
     #' get table with contrast results (similar to limma topTable function)
     #' @param all return all columns (TRUE) or the standard ones (FALSE)
     get_contrasts = function(all = FALSE) {
-      abort_prolfqua("get_contrasts not implemented.")
+      abort_prolfqua("`get_contrasts()` is not implemented for this class.")
     },
     #' @description
     #' return \code{\link{ContrastsPlotter}} for the contrast results
     #' @param fc_threshold fold change threshold to show in plots
     #' @param fdr_threshold FDR threshold to show in plots
     #' @return \code{\link{ContrastsPlotter}}
-    get_Plotter = function(fc_threshold = 1, fdr_threshold = 0.1) {
+    get_plotter = function(fc_threshold = 1, fdr_threshold = 0.1) {
       ContrastsPlotter$new(
         self$get_contrasts(),
-        subject_id = self$subject_id,
-        fcthresh = fc_threshold,
+        feature_id = self$feature_id,
+        fc_threshold = fc_threshold,
         volcano = lapply(private$volcano_scores, function(score) list(score = score, thresh = fdr_threshold)),
         score = list(list(score = "statistic", thresh = 5))
       )
     },
     #' @description
+    #' deprecated, use `get_plotter()`
+    #' @param ... arguments of `get_plotter()`, whose defaults differ between contrast classes
+    get_Plotter = function(...) {
+      .deprecate_method("get_Plotter", "get_plotter")
+      self$get_plotter(...)
+    },
+    #' @description
     #' convert contrast results to wide format
-    #' @param columns value columns to spread next to \code{diff}
+    #' @param columns value columns to spread next to \code{estimate}
     #' @return data.frame
     to_wide = function(columns = c("p.value", "FDR", "statistic")) {
-      pivot_model_contrasts_to_wide(
+      .pivot_contrasts_to_wide(
         self$get_contrasts(),
-        subject_id = self$subject_id,
-        columns = c("diff", columns),
+        feature_id = self$feature_id,
+        columns = c("estimate", columns),
         contrast = "contrast"
       )
     },
     #' @description
-    #' get protein × contrast pairs that could not be estimated.
+    #' get protein x contrast pairs that could not be estimated.
     #' Returns a data.frame with hierarchy columns and contrast, or 0 rows.
     get_missing = function() {
-      abort_prolfqua("get_missing not implemented.")
+      abort_prolfqua("`get_missing()` is not implemented for this class.")
     },
     #' @description
     #' get rank-list input table for enrichment tools.
@@ -88,11 +95,11 @@ ContrastsInterface <- R6::R6Class(
     #' effect column itself.
     #' @param score column name to use as rank score, or \code{NULL} to
     #'   pick from the config
-    #' @return data.frame with subject id, contrast, and score columns.
+    #' @return data.frame with feature id, contrast, and score columns.
     get_rank = function(score = NULL) {
       contrasts <- self$get_contrasts()
       cfg <- self$get_config()
-      subject_id <- private$subject_columns(cfg)
+      feature_id <- private$feature_columns(cfg)
       contrast_col <- cfg$contrast_col
       effect_col <- cfg$effect_col
       pvalue_col <- cfg$pvalue_col
@@ -107,18 +114,18 @@ ContrastsInterface <- R6::R6Class(
       } else {
         score_col_internal <- score
       }
-      .stop_if_missing_columns(contrasts, c(subject_id, contrast_col, score_col_internal), "create rank table")
+      .stop_if_missing_columns(contrasts, c(feature_id, contrast_col, score_col_internal), "create rank table")
       rank_table <- contrasts |>
         dplyr::select(
-          dplyr::all_of(subject_id),
+          dplyr::all_of(feature_id),
           contrast = dplyr::all_of(contrast_col),
           score = dplyr::all_of(score_col_internal)
         ) |>
         dplyr::filter(!is.na(.data$score))
-      return(rank_table)
+      rank_table
     },
     #' @description
-    #' get ORA input table — features passing the FDR and absolute
+    #' get ORA input table - features passing the FDR and absolute
     #' effect-size threshold in the requested direction.
     #' @param up if TRUE return positive effects, otherwise negative effects
     #' @param FDR_threshold false discovery rate threshold
@@ -129,7 +136,7 @@ ContrastsInterface <- R6::R6Class(
       cfg <- self$get_config()
       effect_col <- cfg$effect_col
       fdr_col <- cfg$fdr_col
-      required <- c(private$subject_columns(cfg), cfg$contrast_col, fdr_col, effect_col)
+      required <- c(private$feature_columns(cfg), cfg$contrast_col, fdr_col, effect_col)
       .stop_if_missing_columns(contrasts, required, "create ORA table")
       direction <- if (up) 1 else -1
       ora <- contrasts[
@@ -138,7 +145,7 @@ ContrastsInterface <- R6::R6Class(
           direction * contrasts[[effect_col]] > diff_threshold &
           !is.na(contrasts[[effect_col]]),
       ]
-      return(ora)
+      ora
     },
     #' @description
     #' Filter contrast rows that pass the FDR and effect-size threshold.
@@ -170,13 +177,13 @@ ContrastsInterface <- R6::R6Class(
       contrasts[keep, , drop = FALSE]
     },
     #' @description
-    #' Per-subject summary table for downstream report grobs. Returns a
+    #' Per-feature summary table for downstream report grobs. Returns a
     #' small data.frame with canonical column names
     #' \code{contrast}, \code{effect}, \code{score}, \code{fdr}
     #' regardless of backend.
-    #' @param rounded if TRUE round numeric columns to 3 significant
-    #'   digits (matches the prolfquapp report convention)
-    contrast_summary_table = function(rounded = TRUE) {
+    #' @param rounded if TRUE round numeric columns to `digits` significant digits
+    #' @param digits significant digits when `rounded` (default 3, the prolfquapp report convention)
+    contrast_summary_table = function(rounded = TRUE, digits = 3) {
       contrasts <- self$get_contrasts()
       cfg <- self$get_config()
       contrast_col <- cfg$contrast_col
@@ -193,7 +200,7 @@ ContrastsInterface <- R6::R6Class(
       )
       if (isTRUE(rounded)) {
         numeric_cols <- c("effect", "score", "fdr")
-        res[numeric_cols] <- lapply(res[numeric_cols], function(x) if (is.numeric(x)) signif(x, 3) else x)
+        res[numeric_cols] <- lapply(res[numeric_cols], function(x) if (is.numeric(x)) signif(x, digits) else x)
       }
       res
     },
@@ -208,11 +215,11 @@ ContrastsInterface <- R6::R6Class(
     #' column description
     column_description = function() {
       description <- c(
-        "modelName" = "selected analysis method / facade key (e.g. lm, rfit, limma_impute)",
+        "model_name" = "selected analysis method / facade key (e.g. lm, rfit, limma_impute)",
         "estimate_type" = "how the estimate was produced: observed, lod_imputed, or missing_fallback",
         "contrast" = "name of difference e.g. group1_vs_group2",
-        "avgAbd" = "mean abundance value of protein in all samples",
-        "diff" = "difference among conditions",
+        "avg_abundance" = "mean abundance value of protein in all samples",
+        "estimate" = "difference among conditions",
         "FDR" = "false discovery rate",
         "statistic" = "t-statistics",
         "std.error" = "standard error",
@@ -225,14 +232,14 @@ ContrastsInterface <- R6::R6Class(
         "sigma" = "residual standard deviation of linear model (needed for empirical Bayes variance shrinkage)."
       )
       description <- data.frame(column_name = names(description), description = description)
-      return(description)
+      description
     }
   ),
   private = list(
-    # score columns shown as volcano plots by the default get_Plotter()
+    # score columns shown as volcano plots by the default get_plotter()
     volcano_scores = c("p.value", "FDR"),
-    subject_columns = function(cfg) {
-      if (length(cfg$subject_id) == 0) self$subject_id else cfg$subject_id
+    feature_columns = function(cfg) {
+      if (length(cfg$feature_id) == 0) self$feature_id else cfg$feature_id
     }
   )
 )
@@ -255,28 +262,31 @@ ContrastsInterface <- R6::R6Class(
   }
 }
 
-#' Lead the contrast table with the model identity: modelName, then estimate_type.
+#' Lead the contrast table with the model identity: model_name, then estimate_type.
 #' @param contrast_result computed contrast table
 #' @param model_name model identity stored in output
 #' @param estimate_type label distinguishing observed and imputed estimates
 #' @noRd
 .stamp_model_identity <- function(contrast_result, model_name, estimate_type) {
   contrast_result$estimate_type <- estimate_type
-  contrast_result <- dplyr::mutate(contrast_result, modelName = model_name, .before = 1)
-  dplyr::relocate(contrast_result, "estimate_type", .after = "modelName")
+  contrast_result <- dplyr::mutate(contrast_result, model_name = .env$model_name, .before = 1)
+  dplyr::relocate(contrast_result, "estimate_type", .after = "model_name")
 }
 
 
 # Merge contrasts ----
 #' Merge contrast results coming from two different model.
 #'
-#' Typically used to fill proteins missing from \code{\link{Contrasts}} with
-#' estimates from another model, e.g. the LOD-imputed refits of \code{\link{ContrastsLMImputeFacade}}
+#' Typically used to fill proteins missing from \code{Contrasts} with
+#' estimates from another model, e.g. the LOD-imputed refits of \code{build_contrast_analysis(method = "lm_impute")}
 #'
 #' @param prefer contrasts to use preferentially
 #' @param add contrasts to add from if missing in prefer
-#' @param model_name name of the merged model default "mergedModel"
-#' @return Contrast definitions or contrast results.
+#' @param model_name deprecated and ignored; the merged model is named `<prefer>_<add>` after the model names of
+#'   `prefer` and `add`
+#' @return A list of three `ContrastsTable` objects: `merged`, all contrasts of `prefer` plus those of `add` for
+#'   features missing from `prefer`; `more`, only the added contrasts; `same`, the contrasts of `add` for features
+#'   that `prefer` already has.
 #' @export
 #' @family modelling
 #'
@@ -284,8 +294,8 @@ ContrastsInterface <- R6::R6Class(
 #' prefer_df <- data.frame(
 #'   protein_Id = c("P1", "P2"),
 #'   contrast = "A_vs_B",
-#'   modelName = "prefer",
-#'   diff = c(1, 2),
+#'   model_name = "prefer",
+#'   estimate = c(1, 2),
 #'   p.value = c(0.01, 0.2),
 #'   FDR = c(0.02, 0.2),
 #'   statistic = c(3, NA)
@@ -293,53 +303,61 @@ ContrastsInterface <- R6::R6Class(
 #' add_df <- data.frame(
 #'   protein_Id = c("P1", "P2"),
 #'   contrast = "A_vs_B",
-#'   modelName = "add",
-#'   diff = c(1.1, 2.1),
+#'   model_name = "add",
+#'   estimate = c(1.1, 2.1),
 #'   p.value = c(0.02, 0.03),
 #'   FDR = c(0.03, 0.04),
 #'   statistic = c(2.8, 2.5)
 #' )
-#' prefer <- ContrastsTable$new(prefer_df, subject_id = "protein_Id", model_name = "prefer")
-#' add <- ContrastsTable$new(add_df, subject_id = "protein_Id", model_name = "add")
+#' prefer <- contrasts_table(prefer_df, feature_id = "protein_Id", model_name = "prefer")
+#' add <- contrasts_table(add_df, feature_id = "protein_Id", model_name = "add")
 #' merged <- merge_contrasts_results(prefer, add)
 #' merged$merged$get_contrasts()
-merge_contrasts_results <- function(prefer, add, model_name = "mergedModel") {
+merge_contrasts_results <- function(prefer, add, model_name) {
+  if (!missing(model_name)) {
+    .Deprecated(
+      msg = paste0(
+        "Argument `model_name` of merge_contrasts_results() is deprecated and ignored; ",
+        "the merged model is named <prefer>_<add>."
+      )
+    )
+  }
   c_a <- prefer$get_contrasts()
   c_b <- add$get_contrasts()
 
   if (length(colnames(c_a)) < length(colnames(c_b))) {
-    c_b <- dplyr::select(c_b, colnames(c_a))
+    c_b <- dplyr::select(c_b, dplyr::all_of(colnames(c_a)))
   }
 
   c_a <- dplyr::filter(c_a, !is.na(.data$statistic))
-  more_id <- setdiff(
-    distinct(select(c_b, c(prefer$subject_id, "contrast"))),
-    distinct(select(c_a, c(add$subject_id, "contrast")))
+  more_id <- dplyr::setdiff(
+    distinct(select(c_b, dplyr::all_of(c(prefer$feature_id, "contrast")))),
+    distinct(select(c_a, dplyr::all_of(c(add$feature_id, "contrast"))))
   )
-  more <- inner_join(more_id, c_b, by = c(prefer$subject_id, "contrast"))
+  more <- inner_join(more_id, c_b, by = c(prefer$feature_id, "contrast"), relationship = "one-to-one")
 
-  same_id <- select(c_a, c(add$subject_id, "contrast"))
-  same <- inner_join(same_id, c_b, by = c(add$subject_id, "contrast"))
+  same_id <- select(c_a, dplyr::all_of(c(add$feature_id, "contrast")))
+  same <- inner_join(same_id, c_b, by = c(add$feature_id, "contrast"), relationship = "one-to-one")
 
   if (prefer$model_name == add$model_name) {
     prefer_model_name <- paste0(prefer$model_name, "_prefer")
     add_model_name <- paste0(add$model_name, "_add")
-    c_a$modelName <- prefer_model_name
-    more$modelName <- add_model_name
+    c_a$model_name <- prefer_model_name
+    more$model_name <- add_model_name
   } else {
     prefer_model_name <- prefer$model_name
     add_model_name <- add$model_name
   }
 
   merged <- bind_rows(c_a, more)
-  merged$modelName <- factor(merged$modelName, levels = c(levels(factor(c_a$modelName)), add_model_name))
+  merged$model_name <- factor(merged$model_name, levels = c(levels(factor(c_a$model_name)), add_model_name))
 
   merged <- ContrastsTable$new(
     merged,
-    subject_id = prefer$subject_id,
+    feature_id = prefer$feature_id,
     model_name = paste0(prefer_model_name, "_", add_model_name)
   )
-  more <- ContrastsTable$new(more, subject_id = prefer$subject_id, model_name = add_model_name)
-  same <- ContrastsTable$new(same, subject_id = prefer$subject_id, model_name = add_model_name)
-  return(list(merged = merged, more = more, same = same))
+  more <- ContrastsTable$new(more, feature_id = prefer$feature_id, model_name = add_model_name)
+  same <- ContrastsTable$new(same, feature_id = prefer$feature_id, model_name = add_model_name)
+  list(merged = merged, more = more, same = same)
 }

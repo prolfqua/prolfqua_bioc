@@ -7,7 +7,7 @@ test_that("strategies need a model formula", {
   expect_s3_class(strategy_lm(abundance ~ group_)$formula, "formula")
 })
 
-test_that("Model needs a model table with the subject columns and a strategy", {
+test_that("Model needs a model table with the feature columns and a strategy", {
   strat <- strategy_lm("abundance ~ group_")
   expect_error(
     Model$new(model_df = list(), model_strategy = strat, model_name = "m"),
@@ -23,7 +23,7 @@ test_that("Model needs a model table with the subject columns and a strategy", {
   )
 })
 
-test_that("ModelFirth needs a model_analyse() result", {
+test_that("ModelFirth needs a .model_analyse() result", {
   expect_error(ModelFirth$new(list(models1 = NULL)), class = "prolfqua_error_bad_argument")
   expect_s3_class(ModelFirth$new(list(model_df = data.frame())), "ModelFirth")
 })

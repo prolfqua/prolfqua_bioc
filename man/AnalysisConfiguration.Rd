@@ -7,12 +7,12 @@
 An R6 class generator.
 }
 \description{
-Analysis Configuration — holds all table annotations, hierarchy
+Analysis Configuration - holds all table annotations, hierarchy
 definitions, factor definitions, and analysis parameters in a single
 flat object.
 }
 \examples{
-istar <- sim_lfq_data_peptide_config()
+istar <- sim_lfq_data(level = "peptide")
 config <- istar$config
 stopifnot("AnalysisConfiguration" \%in\% class(config))
 stopifnot(length(config$hierarchy_keys()) > 0)
@@ -24,16 +24,9 @@ stopifnot(length(config$get_response()) == 1)
 Other configuration:
 \code{\link{ContrastConfiguration}},
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=R6_extract_values]{R6_extract_values()}},
-\code{\link[=complete_cases]{complete_cases()}},
-\code{\link[=list_to_ContrastConfiguration]{list_to_ContrastConfiguration()}},
-\code{\link[=make_interaction_column]{make_interaction_column()}},
-\code{\link[=make_reduced_hierarchy_config]{make_reduced_hierarchy_config()}},
-\code{\link[=sample_subset]{sample_subset()}},
-\code{\link[=separate_hierarchy]{separate_hierarchy()}},
-\code{\link[=setup_analysis]{setup_analysis()}},
-\code{\link[=table_factors]{table_factors()}},
-\code{\link[=table_factors_size]{table_factors_size()}}
+\code{\link[=list_to_contrast_configuration]{list_to_contrast_configuration()}},
+\code{\link[=r6_extract_values]{r6_extract_values()}},
+\code{\link[=setup_analysis]{setup_analysis()}}
 }
 \concept{configuration}
 \section{Public fields}{
@@ -46,8 +39,6 @@ Other configuration:
     \item{\code{sample_name}}{(will be generated from factors or file_name)}
 
     \item{\code{norm_value}}{optional column with normalization values (e.g., Creatinine)}
-
-    \item{\code{isotope_label}}{which column contains the isotope label (e.g. heavy or light), or light only if LFQ.}
 
     \item{\code{ident_q_value}}{column name with identification QValues (smaller better)}
 
@@ -167,11 +158,14 @@ not flagged; set it to enable contaminant flagging / removal.}
 \if{html}{\out{<a id="method-AnalysisConfiguration-factor_keys_depth"></a>}}
 \if{latex}{\out{\hypertarget{method-AnalysisConfiguration-factor_keys_depth}{}}}
 \subsection{\code{AnalysisConfiguration$factor_keys_depth()}}{
-  Get factor keys till factorDepth
+  Get the first \code{factor_depth} factor keys
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{AnalysisConfiguration$factor_keys_depth()}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    character vector of factor column names
   }
 }
 

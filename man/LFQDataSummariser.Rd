@@ -7,15 +7,16 @@
 An R6 class generator.
 }
 \description{
-Summarize LFQData
+Counts and summaries of an \link{LFQData} object: features per hierarchy level overall and per sample, missing values
+per protein and group, and the percentage abundance of proteins. Obtained with \code{LFQData$get_summariser()}.
 }
 \examples{
 \dontshow{if (requireNamespace("UpSetR", quietly = TRUE)) withAutoprint(\{ # examplesIf}
-istar <- prolfqua::sim_lfq_data_peptide_config()
+istar <- prolfqua::sim_lfq_data(level = "peptide")
 
 data <- istar$data
 lfqdata <- LFQData$new(data, istar$config)
-sum <- lfqdata$get_Summariser()
+sum <- lfqdata$get_summariser()
 sum
 sum$hierarchy_counts()
 sum$hierarchy_counts_sample("wide")
@@ -35,17 +36,21 @@ sum$percentage_abundance()
 \seealso{
 Other LFQData:
 \code{\link{AggregateLimpa}},
+\code{\link{AggregateLinearModel}},
 \code{\link{AggregateMedpolish}},
-\code{\link{AggregateRlm}},
 \code{\link{AggregateTopN}},
 \code{\link{AggregatorBase}},
 \code{\link{LFQData}},
 \code{\link{LFQDataPlotter}},
 \code{\link{LFQDataStats}},
-\code{\link[=LFQDataToSummarizedExperiment]{LFQDataToSummarizedExperiment()}},
-\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}}
+\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}},
+\code{\link[=lfqdata_to_summarized_experiment]{lfqdata_to_summarized_experiment()}},
+\code{\link[=plot.LFQData]{plot.LFQData()}},
+\code{\link[=transform_lfqdata]{transform_lfqdata()}},
+\code{\link[=transform_response]{transform_response()}}
 }
 \concept{LFQData}
+\keyword{internal}
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
@@ -58,6 +63,7 @@ Other LFQData:
   \itemize{
     \item \href{#method-LFQDataSummariser-initialize}{\code{LFQDataSummariser$new()}}
     \item \href{#method-LFQDataSummariser-hierarchy_counts}{\code{LFQDataSummariser$hierarchy_counts()}}
+    \item \href{#method-LFQDataSummariser-summarize_hierarchy}{\code{LFQDataSummariser$summarize_hierarchy()}}
     \item \href{#method-LFQDataSummariser-hierarchy_counts_sample}{\code{LFQDataSummariser$hierarchy_counts_sample()}}
     \item \href{#method-LFQDataSummariser-plot_hierarchy_counts_sample}{\code{LFQDataSummariser$plot_hierarchy_counts_sample()}}
     \item \href{#method-LFQDataSummariser-interaction_missing_stats}{\code{LFQDataSummariser$interaction_missing_stats()}}
@@ -83,7 +89,7 @@ Other LFQData:
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{lfqdata}}{LFQData}
+      \item{\code{lfqdata}}{\link{LFQData} object with the data and its configuration}
     }
     \if{html}{\out{</div>}}
   }
@@ -93,11 +99,31 @@ Other LFQData:
 \if{html}{\out{<a id="method-LFQDataSummariser-hierarchy_counts"></a>}}
 \if{latex}{\out{\hypertarget{method-LFQDataSummariser-hierarchy_counts}{}}}
 \subsection{\code{LFQDataSummariser$hierarchy_counts()}}{
-  summarize hierarchy
+  number of distinct elements at each hierarchy level
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{LFQDataSummariser$hierarchy_counts()}
     \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    tibble with one column per hierarchy level
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-LFQDataSummariser-summarize_hierarchy"></a>}}
+\if{latex}{\out{\hypertarget{method-LFQDataSummariser-summarize_hierarchy}{}}}
+\subsection{\code{LFQDataSummariser$summarize_hierarchy()}}{
+  one row per feature (e.g. protein): the number of distinct entries of each deeper hierarchy level
+(\verb{<level>_n}, observed or not), and \code{nr_child_exp}, the largest number of observed children in any sample,
+taken from the \code{nr_children} column, so also defined for protein-level data
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{LFQDataSummariser$summarize_hierarchy()}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    tibble with the feature columns, the \verb{<level>_n} columns and \code{nr_child_exp}
   }
 }
 
@@ -117,10 +143,13 @@ Other LFQData:
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{value}}{wide - wide format, long - long format, plot - ggplot}
+      \item{\code{value}}{\code{"wide"} (one column per hierarchy level) or \code{"long"} format}
       \item{\code{nr_children}}{get summary for 1,2 or more number of children}
     }
     \if{html}{\out{</div>}}
+  }
+  \subsection{Returns}{
+    tibble of counts per sample and hierarchy level
   }
 }
 
@@ -138,7 +167,6 @@ Other LFQData:
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{nr_children}}{get summary for 1,2 or more number of children}
-      \item{\code{value}}{wide - wide format, long - long format, plot - ggplot}
     }
     \if{html}{\out{</div>}}
   }

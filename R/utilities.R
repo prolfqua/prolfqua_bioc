@@ -1,10 +1,8 @@
-#' Internal error handler for tryCatch in model fitting and plotting: the error
-#'
-#' becomes a warning of class prolfqua_fit_failed, and the failed fit its message.
+#' Internal error handler for tryCatch in model fitting: the failed fit becomes its error message. The model
+#' builders record failed fits in the model's provenance and report them once per step.
 #' @param e condition raised by a failed fit
 #' @noRd
 .error_handler <- function(e) {
-  rlang::warn(conditionMessage(e), class = "prolfqua_fit_failed")
   as.character(e)
 }
 
@@ -13,20 +11,6 @@
 #' @noRd
 .has_package <- function(pkg) {
   requireNamespace(pkg, quietly = TRUE)
-}
-
-#' Close graphics device `which` and make the previously active device current
-#'
-#' again, as withr::local_pdf() does when its frame exits.
-#' @param which graphics device number
-#' @noRd
-.dev_close <- function(which) {
-  prev <- grDevices::dev.prev(which)
-  grDevices::dev.off(which)
-  if (prev != which) {
-    grDevices::dev.set(prev)
-  }
-  invisible(prev)
 }
 
 #' Internal helper for rendering ggplot/ComplexHeatmap objects to an open graphics device.
@@ -41,57 +25,8 @@
   invisible(x)
 }
 
-#' Extracts uniprot ID
-#'
-#' @export
-#' @family utilities
-#' @return data.frame
-#' @param df data.frame
-#' @param idcolumn character, column name to extract uniprot IDs from
-#'
-#' @examples
-#'
-#' df <- data.frame(
-#'   protein_Id = c("sp|P12345|PROT1_HUMAN", "sp|Q67890|PROT2_HUMAN",
-#'                  "tr|A0A0A0|PROT3_HUMAN", "NOFASTA_ID"),
-#'   value = 1:4
-#' )
-#' result <- get_uniprot_id_from_fasta_header(df, idcolumn = "protein_Id")
-#' stopifnot("UniprotID" %in% colnames(result))
-#' stopifnot(sum(!is.na(result$UniprotID)) == 3)
-#'
-get_uniprot_id_from_fasta_header <- function(df, idcolumn = "protein_Id") {
-  map <- df |>
-    dplyr::select(dplyr::all_of(idcolumn)) |>
-    distinct() |>
-    dplyr::filter(grepl(pattern = "^[a-z_]{2,7}\\|", !!sym(idcolumn))) |>
-    tidyr::separate_wider_delim(
-      dplyr::all_of(idcolumn),
-      delim = "_",
-      names = c("begin", "end"),
-      too_few = "align_start",
-      too_many = "drop",
-      cols_remove = FALSE
-    ) |>
-    tidyr::separate_wider_delim(
-      "begin",
-      delim = "|",
-      names = c("prefix", "UniprotID", "Symbol"),
-      too_few = "align_start",
-      too_many = "drop"
-    ) |>
-    dplyr::select(dplyr::all_of(c(idcolumn, "UniprotID")))
-  if (nrow(map) > 0) {
-    res <- dplyr::right_join(map, df, by = idcolumn)
-  } else {
-    warning("No SwissProt (sp) or Trembl (tr) id's were extracted.")
-    res <- df
-  }
-  return(res)
-}
-
-#' plot volcano given multiple contrasts
-#' @param .data data in long format
+#' Volcano plot for multiple contrasts
+#' @param data data in long format
 #' @param effect column containing effect sizes
 #' @param significance column containing p-values, q.values etc
 #' @param contrast column with contrast
@@ -99,28 +34,16 @@ get_uniprot_id_from_fasta_header <- function(df, idcolumn = "protein_Id") {
 #' @param xintercept fc thresholds
 #' @param yintercept significance threshold
 #' @param label column containing labels
-#' @param size controls size of text
+#' @param size label text size in mm (default 3, about 8.5 pt)
 #' @param segment.size controls size of lines
 #' @param segment.alpha controls visibility of lines
 #' @param scales parameter to ggplot2::facet_wrap
 #' @param max_nr_significant_text maximum number of significant labels to display
-#' @export
-#' @keywords internal
-#' @family utilities
-#' @examples
-#'
-#'
-#' show <- data.frame(logFC = rnorm(100, 0, 1), adj.P.Val = runif(100, 0, 1),
-#'   Condition = sample(c("a","b")), colour = "forward", Name = paste0("n", 1:100))
-#' prolfqua::multigroup_volcano( show,
-#' effect="logFC",
-#' significance = "adj.P.Val",
-#' contrast="Condition",
-#' colour=NULL,
-#' label="Name",
-#' max_nr_significant_text = 300)
-multigroup_volcano <- function(
-  .data,
+#' @param .data deprecated; use `data`
+#' @return a ggplot object with one volcano panel per contrast; if `label` is given, significant points are labelled
+#' @noRd
+.multigroup_volcano_labelled <- function(
+  data,
   effect = "fc",
   significance = "p.adjust",
   contrast = "condition",
@@ -128,13 +51,17 @@ multigroup_volcano <- function(
   xintercept = c(-2, 2),
   yintercept = 0.05,
   label = NULL,
-  size = 1,
+  size = 3,
   segment.size = 0.3,
   segment.alpha = 0.3,
   scales = "fixed",
-  max_nr_significant_text = 20
+  max_nr_significant_text = 20,
+  .data
 ) {
-  labeled_data <- tidyr::unite(.data, "label", dplyr::all_of(label))
+  if (!missing(.data)) {
+    data <- .deprecate_arg(".data", "data", .data)
+  }
+  labeled_data <- tidyr::unite(data, "label", dplyr::all_of(label))
 
   p <- .multigroup_volcano(
     labeled_data,
@@ -147,11 +74,10 @@ multigroup_volcano <- function(
     text = "label",
     scales = scales
   )
-  colname <- paste0("-log10(", significance, ")")
 
   if (!is.null(label)) {
-    effect_values <- labeled_data[, effect]
-    significance_values <- labeled_data[, significance]
+    effect_values <- labeled_data[[effect]]
+    significance_values <- labeled_data[[significance]]
     significant_subset <- subset(
       labeled_data,
       (effect_values < xintercept[1] | xintercept[2] < effect_values) & significance_values < yintercept
@@ -161,14 +87,14 @@ multigroup_volcano <- function(
       p <- p +
         ggrepel::geom_text_repel(
           data = significant_subset,
-          aes(x = .data[[effect]], y = !!rlang::parse_expr(colname), label = .data$label),
+          aes(x = .data[[effect]], y = -log10(.data[[significance]]), label = .data$label),
           size = size,
           segment.size = segment.size,
           segment.alpha = segment.alpha
         )
     }
   }
-  return(p)
+  p
 }
 
 #' Bound significance scores away from zero before log transformation
@@ -189,14 +115,19 @@ multigroup_volcano <- function(
   ifelse(values <= 0, zero_floor, values)
 }
 
-#' Choose colours for the contrast estimate types
+#' Choose colours for the contrast estimate types: black and Okabe-Ito, colour-blind safe
 #' @param colour estimate-type colour specification
+#' @param values values of the colour column; more than 4 levels get `.factor_palette()`
 #' @noRd
-.contrast_colour_values <- function(colour) {
+.contrast_colour_values <- function(colour, values = NULL) {
   if (identical(colour, "estimate_type")) {
-    return(c(observed = "black", lod_imputed = "green", missing_fallback = "blue"))
+    return(c(observed = "#000000", lod_imputed = "#E69F00", missing_fallback = "#0072B2"))
   }
-  c("black", "green", "blue", "red")
+  n_levels <- length(unique(stats::na.omit(values)))
+  if (n_levels > 4L) {
+    return(.factor_palette(n_levels))
+  }
+  c("#000000", "#E69F00", "#0072B2", "#D55E00")
 }
 
 #' Draw one volcano panel per contrast with shared score definitions
@@ -225,9 +156,10 @@ multigroup_volcano <- function(
   colname <- paste0("-log10(", significance, ")")
   p <- ggplot(
     data,
-    aes(x = .data[[effect]], y = !!rlang::parse_expr(colname))
+    aes(x = .data[[effect]], y = -log10(.data[[significance]]))
   ) +
-    geom_point(alpha = 0.5)
+    theme_prolfqua(grid = TRUE) +
+    geom_point(alpha = 0.3, size = 0.8)
   if (!is.null(colour)) {
     p <- p + aes(color = .data[[colour]])
   }
@@ -236,13 +168,10 @@ multigroup_volcano <- function(
   }
   p <- p +
     scale_colour_manual(
-      values = .contrast_colour_values(colour)
+      values = .contrast_colour_values(colour, if (!is.null(colour)) data[[colour]])
     )
   p <- p +
-    facet_wrap(
-      as.formula(paste("~", contrast)),
-      scales = scales
-    ) +
+    facet_wrap(vars(.data[[contrast]]), scales = scales) +
     labs(y = colname)
   if (!is.null(xintercept)) {
     p <- p +
@@ -262,56 +191,19 @@ multigroup_volcano <- function(
       )
   }
 
-  return(p)
+  p
 }
 
 
-#' matrix or data.frame to tibble (taken from tidyquant)
-#'
-#' @param x a matrix
-#' @param preserve_row_names give name to rownames column, if NULL discard rownames
-#' @param ... further parameters passed to as_tibble
-#' @return The computed result.
-#' @export
-#' @family utilities
-#' @examples
-#' x <- matrix(rnorm(20), ncol=4)
-#' rownames(x) <- LETTERS[seq_len(nrow(x))]
-#' matrix_to_tibble(x)
-#' !(is.matrix(x) || is.data.frame(x))
-#'
-matrix_to_tibble <- function(x, preserve_row_names = "row.names", ...) {
-  if (!(is.matrix(x) || is.data.frame(x))) {
-    abort_bad_argument("x", "be a matrix or data.frame")
-  }
-  if (!is.null(preserve_row_names)) {
-    row.names <- rownames(x)
-    if (!is.null(row.names)) {
-      dplyr::bind_cols(
-        tibble::tibble(!!preserve_row_names := row.names),
-        tibble::as_tibble(x, ...)
-      )
-    } else {
-      warning("No row names to preserve. Object otherwise converted to tibble successfully.", call. = FALSE)
-      tibble::as_tibble(x, ...)
-    }
-  } else {
-    tibble::as_tibble(x, ...)
-  }
-}
-
-#' correlation panel for pairs plot function (used as default in pairs_smooth)
-#' @export
-#' @family utilities
-#' @keywords internal
+#' Correlation panel for pairs plots (default lower panel of `pairs_smooth()`)
 #' @param x numeric data
 #' @param y numeric data
 #' @param ... not used
 #' @param digits number of digits to display
-#' @examples
-#' graphics::plot(1:3, 1:3, type = "n")
-#' panel_cor(1:3, 1:3)
-panel_cor <- function(x, y, digits = 2, ...) {
+#' @return `NULL`, invisibly; called for its side effect of writing the correlation, R^2 and p-value into the
+#'   current panel
+#' @noRd
+.panel_cor <- function(x, y, digits = 2, ...) {
   usr <- par("usr")
   on.exit(par(usr = usr), add = TRUE)
   par(usr = c(0, 1, 0, 1))
@@ -339,20 +231,13 @@ panel_cor <- function(x, y, digits = 2, ...) {
   text(0.5, 0.3, txt2)
 }
 
-#' smoothScatter pairs
+#' Pairs plot with smoothed scatter panels
 #' @param data data matrix or data.frame as normally passed to pairs
 #' @param legend  add legend to plots
 #' @param ... params usually passed to pairs
-#' @export
-#' @family utilities
-#' @keywords internal
-#' @examples
-#' tmp = matrix(rep((1:100),times = 4) + rnorm(100*4,0,3),ncol=4)
-#' pairs_smooth(tmp,main="small data", legend=TRUE)
-#' pairs_smooth(tmp,main="small data")
-#' pairs_smooth(tmp,log="xy",main="small data", legend=TRUE)
-#' @seealso also \code{\link{pairs}}
-pairs_smooth <- function(data, legend = FALSE, ...) {
+#' @return `NULL`, invisibly; called for its side effect of drawing the pairs plot
+#' @noRd
+.pairs_smooth <- function(data, legend = FALSE, ...) {
   non_na_counts <- apply(data, 2, function(x) sum(!is.na(x)))
   min_col <- which(non_na_counts < 2)
   if (length(min_col) >= 1) {
@@ -374,26 +259,43 @@ pairs_smooth <- function(data, legend = FALSE, ...) {
         graphics::legend("topleft", legend = paste0("R^2=", round(r_squared, digits = 2)), text.col = 3)
       }
     },
-    lower.panel = panel_cor,
+    lower.panel = .panel_cor,
     ...
   )
 }
 
 
-#' table facade to easily switch implementations
-#' @return The requested plot, table, or transformed object.
+#' Format a table for reports
+#'
+#' Formats a table for reports with `knitr::kable()`, or returns it unchanged, so report code does not depend on the
+#' table package.
+#' @return a `knitr_kable` table, or `df` unchanged when `kable = FALSE`
 #' @export
 #' @family utilities
 #' @param df data.frame to display
 #' @param caption table caption
 #' @param digits number of digits (default from options)
-#' @param kable if TRUE use knitr::kable
-#' @examples
-#' table_facade(head(iris, 3), caption = "Iris preview")
-table_facade <- function(df, caption, digits = getOption("digits"), kable = TRUE) {
-  if (kable) {
-    knitr::kable(df, digits = digits, caption = caption)
+#' @param kable if TRUE use knitr::kable (requires knitr)
+#' @examplesIf requireNamespace("knitr", quietly = TRUE)
+#' format_table(head(iris, 3), caption = "Iris preview")
+format_table <- function(df, caption, digits = getOption("digits"), kable = TRUE) {
+  if (!kable) {
+    return(df)
   }
+  rlang::check_installed("knitr", reason = "for kable tables.")
+  knitr::kable(df, digits = digits, caption = caption)
+}
+
+#' Format a table for reports (deprecated)
+#'
+#' Deprecated: use [format_table()].
+#' @inheritParams format_table
+#' @return as [format_table()]
+#' @export
+#' @keywords internal
+table_facade <- function(df, caption, digits = getOption("digits"), kable = TRUE) {
+  .Deprecated("format_table")
+  format_table(df, caption, digits = digits, kable = kable)
 }
 
 
@@ -419,13 +321,13 @@ table_facade <- function(df, caption, digits = getOption("digits"), kable = TRUE
   x_annot = min(data[[effect]], na.rm = TRUE),
   y_annot = min(data[[significance]], na.rm = TRUE),
   proteinID = "Prey",
-  color = "modelName",
+  color = "model_name",
   palette = NULL,
   xintercept = c(-1, 1),
   yintercept = 0.1,
   title_size = 25
 ) {
-  vline <- function(x = 0, color = "green") {
+  vline <- function(x = 0, color = "grey40") {
     list(
       type = "line",
       y0 = 0,
@@ -472,15 +374,18 @@ table_facade <- function(df, caption, digits = getOption("digits"), kable = TRUE
       xanchor = "left",
       font = list(size = title_size)
     )
-  return(p2)
+  p2
 }
 
-#' volcano plotly
-#' @param .data data frame
+#' Interactive volcano plots with plotly
+#'
+#' One interactive volcano plot per contrast; points are linked across the plots with crosstalk, so selecting a
+#' protein highlights it in every contrast.
+#' @param data data frame
 #' @param effect effect size x-axis
 #' @param significance significance
 #' @param contrast column with contrast labels
-#' @param proteinID column with protein ids
+#' @param feature_id column with the feature ids
 #' @param color column used for colouring points
 #' @param palette named colour vector for the colour aesthetic
 #' @param xintercept vertical abline at x
@@ -489,48 +394,65 @@ table_facade <- function(df, caption, digits = getOption("digits"), kable = TRUE
 #'   -log10 axis). If NULL, only exact zero and negative values are replaced
 #'   with the smallest positive observed value in the same score column.
 #' @param title_size font size of the subplot title annotation
-#' @param group crosstalk group name for linked brushing
-#' @return The requested plot, table, or transformed object.
+#' @param crosstalk_group crosstalk group linking the plots with other widgets (brushing)
+#' @param proteinID,group,.data deprecated; use `feature_id`, `crosstalk_group` and `data`
+#' @return A list of plotly objects, one per contrast; combine them with `plotly::subplot()`.
 #' @export
 #' @examplesIf requireNamespace("plotly", quietly = TRUE) && requireNamespace("crosstalk", quietly = TRUE)
 #'
 #' data <- data.frame(fc = c(-1,0,1,2,8), BFDR = c(0.01,1, 0.01, 0.005,0),
-#' condition = rep("A",5), Prey = LETTERS[1:5], modelName = c("A","A","B","A","A"))
+#' condition = rep("A",5), Prey = LETTERS[1:5], model_name = c("A","A","B","A","A"))
 #'
 #' dataB <- data.frame(fc = c(-1,0,1,2,8), BFDR = c(0.01,1, 0.01, 0.005,0),
-#' condition = rep("B",5), Prey = LETTERS[1:5],modelName = c("A","A","B","B","B"))
+#' condition = rep("B",5), Prey = LETTERS[1:5],model_name = c("A","A","B","B","B"))
 #' data <- dplyr::bind_rows(data, dataB)
-#' bc <- volcano_plotly(data, xintercept = 1, yintercept= 0.01, palette = c(A = "black" , B = "red"))
+#' bc <- volcano_plotly(
+#'   data,
+#'   effect = "fc", significance = "BFDR", contrast = "condition", feature_id = "Prey",
+#'   xintercept = 1, yintercept = 0.01, palette = c(A = "black", B = "red")
+#' )
 #' bc |> plotly::subplot()
 #'
 volcano_plotly <- function(
-  .data,
-  effect = "fc",
-  significance = "BFDR",
-  contrast = "condition",
-  proteinID = "Prey",
-  color = "modelName",
+  data,
+  effect = "estimate",
+  significance = "FDR",
+  contrast = "contrast",
+  feature_id = "protein_Id",
+  color = "model_name",
   palette = NULL,
   xintercept = c(-2, 2),
   yintercept = 0.1,
   minsignificance = NULL,
   title_size = 25,
-  group = "BB"
+  crosstalk_group = "contrast_plots",
+  proteinID,
+  group,
+  .data
 ) {
+  if (!missing(.data)) {
+    data <- .deprecate_arg(".data", "data", .data)
+  }
+  if (!missing(proteinID)) {
+    feature_id <- .deprecate_arg("proteinID", "feature_id", proteinID)
+  }
+  if (!missing(group)) {
+    crosstalk_group <- .deprecate_arg("group", "crosstalk_group", group)
+  }
   rlang::check_installed(c("plotly", "crosstalk"), reason = "for volcano_plotly().")
-  .data[[significance]] <- .floor_significance_values(.data[[significance]], minsignificance)
+  data[[significance]] <- .floor_significance_values(data[[significance]], minsignificance)
 
-  xx <- .data |>
-    dplyr::group_by(!!dplyr::sym(contrast)) |>
+  xx <- data |>
+    dplyr::group_by(dplyr::across(dplyr::all_of(contrast))) |>
     tidyr::nest()
 
-  makeshared <- function(x, proteinID = "Prey") {
-    crosstalk::SharedData$new(x, as.formula(paste0("~", proteinID)), group = group)
+  makeshared <- function(x) {
+    crosstalk::SharedData$new(x, as.formula(paste0("~", feature_id)), group = crosstalk_group)
   }
-  xx <- dplyr::mutate(xx, shared_data = purrr::map(data, makeshared, proteinID = proteinID))
+  xx <- dplyr::mutate(xx, shared_data = purrr::map(.data$data, makeshared))
 
-  x_annot <- min(.data[[effect]], na.rm = TRUE)
-  y_annot <- min(.data[[significance]], na.rm = TRUE)
+  x_annot <- min(data[[effect]], na.rm = TRUE)
+  y_annot <- min(data[[significance]], na.rm = TRUE)
 
   xd <- purrr::map2(
     xx$shared_data,
@@ -540,21 +462,23 @@ volcano_plotly <- function(
     significance = significance,
     x_annot = x_annot,
     y_annot = y_annot,
-    proteinID = proteinID,
+    proteinID = feature_id,
     color = color,
     palette = palette,
     xintercept = xintercept,
     yintercept = yintercept,
     title_size = title_size
   )
-  return(xd)
+  xd
 }
 
 
-#' load data from prolfqua
+#' Load a dataset from prolfqua
+#'
+#' Returns a packaged dataset as a value instead of creating it in the calling environment, as [utils::data()] does.
 #' @param datastr name of dataset
 #' @param package default prolfqua
-#' @return The computed result.
+#' @return the dataset `datastr` of `package`, loaded without attaching it to the global environment.
 #' @export
 #' @family data
 #' @examples
@@ -563,40 +487,31 @@ volcano_plotly <- function(
 prolfqua_data <- function(datastr, package = "prolfqua") {
   e <- new.env(parent = emptyenv())
   data(list = datastr, package = package, envir = e)
-  return(e[[datastr]])
+  e[[datastr]]
 }
 
 
-#' create interaction column from factors
-#' @export
-#' @keywords internal
-#' @family configuration
-#' @examples
-#' xx <- data.frame(A = c("a","a","a"), B = c("d","d","e"))
-#' x <- make_interaction_column(xx, c("B","A"))
-#' x <- make_interaction_column(xx, c("A"))
-#' bb <- prolfqua::sim_lfq_data_protein_config()
-#' config <- bb$config
-#' analysis <- bb$data
-#'
-#' config$factor_depth <- 1
-#' make_interaction_column(analysis,
-#'    config$factor_keys_depth())
-#'
-make_interaction_column <- function(data, columns, sep = ".") {
+#' Create an interaction column from factors
+#' @param data data frame
+#' @param columns factor columns to combine
+#' @param sep separator between the levels in the combined labels
+#' @return `data` with an added factor column `interaction` combining the values of `columns`, each prefixed with
+#'   its column name and joined by `sep`
+#' @noRd
+.make_interaction_column <- function(data, columns, sep = ".") {
   intr <- dplyr::select(data, dplyr::all_of(columns))
-  intr <- purrr::map_dfc(intr, factor)
+  intr <- dplyr::mutate(intr, dplyr::across(dplyr::everything(), factor))
   names(columns) <- columns
   newlev <- purrr::map2(columns, intr, function(x, y) {
     paste0(x, levels(y))
   })
-  intr <- purrr::map2_dfc(columns, intr, paste0)
-  intr <- purrr::map2_dfc(intr, newlev, function(x, lev) factor(x, levels = lev))
+  intr <- tibble::as_tibble(purrr::map2(columns, intr, paste0))
+  intr <- tibble::as_tibble(purrr::map2(intr, newlev, function(x, lev) factor(x, levels = lev)))
 
   colnames(intr) <- paste0("interaction_", columns)
   colname <- "interaction"
   data <- data |> dplyr::mutate(!!colname := interaction(intr, sep = sep))
-  return(data)
+  data
 }
 
 
@@ -663,4 +578,59 @@ is_contaminant <- function(ids, pattern = NULL) {
     .effective_prefix_pattern(pattern, .default_contaminant_prefixes),
     as.character(ids)
   )
+}
+
+#' Residual scale indistinguishable from zero relative to the response level
+#'
+#' A constant or noiseless response leaves residuals of floating-point noise; tests built on that scale are
+#' meaningless (noise / noise), and the near-zero variance would shrink the empirical-Bayes prior.
+#' @param sigma residual standard deviations
+#' @param scale response level of the same rows (average abundance)
+#' @noRd
+.zero_residual_variance <- function(sigma, scale) {
+  !is.na(sigma) & sigma <= sqrt(.Machine$double.eps) * pmax(1, abs(scale), na.rm = TRUE)
+}
+
+#' Set the test columns of rows with zero residual variance to NA and warn once
+#'
+#' The estimate (`estimate`) is kept; the scale and everything derived from it is not defined.
+#' @param contrast_result contrast table
+#' @param zero logical, rows with zero residual variance
+#' @param feature_id columns identifying the modelled features
+#' @noRd
+#' @srrstats {RE2.4b} A perfect fit of response to predictors shows as zero residual variance of a feature; it is
+#'   detected per feature, because the response differs per protein, and gives a `prolfqua_zero_variance` warning
+#'   with the test statistics set to NA (test-missing-nonfinite.R).
+.na_zero_variance <- function(contrast_result, zero, feature_id) {
+  if (!any(zero)) {
+    return(contrast_result)
+  }
+  cols <- c("sigma", "std.error", "std.error.unmoderated", "statistic", "p.value", "conf.low", "conf.high")
+  cols <- intersect(cols, colnames(contrast_result))
+  for (col in cols) {
+    contrast_result[[col]][zero] <- NA
+  }
+  features <- unique(do.call(paste, c(as.data.frame(contrast_result)[zero, feature_id, drop = FALSE], sep = "~")))
+  rlang::warn(
+    paste0(
+      length(features),
+      " features with zero residual variance (constant or noiseless response), e.g. ",
+      toString(utils::head(features, 5)),
+      ": test statistics set to NA."
+    ),
+    class = "prolfqua_zero_variance"
+  )
+  contrast_result
+}
+
+#' Is a double zero within a tolerance
+#' @param x numeric vector
+#' @param tolerance absolute tolerance
+#' @return logical vector, FALSE for NA
+#' @noRd
+#' @srrstats {G3.0} Doubles are compared with tolerances (`.is_zero()`, `all.equal()`, the zero-variance threshold),
+#'   rank decisions use the QR rank, counts are integer-valued. Exception: an intensity of exactly 0 is the
+#'   "not detected" value written by quantification software and is matched exactly (test-utilities-float.R).
+.is_zero <- function(x, tolerance = sqrt(.Machine$double.eps)) {
+  !is.na(x) & abs(x) <= tolerance
 }

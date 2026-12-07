@@ -4,28 +4,31 @@
 \alias{merge_contrasts_results}
 \title{Merge contrast results coming from two different model.}
 \usage{
-merge_contrasts_results(prefer, add, model_name = "mergedModel")
+merge_contrasts_results(prefer, add, model_name)
 }
 \arguments{
 \item{prefer}{contrasts to use preferentially}
 
 \item{add}{contrasts to add from if missing in prefer}
 
-\item{model_name}{name of the merged model default "mergedModel"}
+\item{model_name}{deprecated and ignored; the merged model is named \verb{<prefer>_<add>} after the model names of
+\code{prefer} and \code{add}}
 }
 \value{
-Contrast definitions or contrast results.
+A list of three \code{ContrastsTable} objects: \code{merged}, all contrasts of \code{prefer} plus those of \code{add} for
+features missing from \code{prefer}; \code{more}, only the added contrasts; \code{same}, the contrasts of \code{add} for features
+that \code{prefer} already has.
 }
 \description{
-Typically used to fill proteins missing from \code{\link{Contrasts}} with
-estimates from another model, e.g. the LOD-imputed refits of \code{\link{ContrastsLMImputeFacade}}
+Typically used to fill proteins missing from \code{Contrasts} with
+estimates from another model, e.g. the LOD-imputed refits of \code{build_contrast_analysis(method = "lm_impute")}
 }
 \examples{
 prefer_df <- data.frame(
   protein_Id = c("P1", "P2"),
   contrast = "A_vs_B",
-  modelName = "prefer",
-  diff = c(1, 2),
+  model_name = "prefer",
+  estimate = c(1, 2),
   p.value = c(0.01, 0.2),
   FDR = c(0.02, 0.2),
   statistic = c(3, NA)
@@ -33,106 +36,31 @@ prefer_df <- data.frame(
 add_df <- data.frame(
   protein_Id = c("P1", "P2"),
   contrast = "A_vs_B",
-  modelName = "add",
-  diff = c(1.1, 2.1),
+  model_name = "add",
+  estimate = c(1.1, 2.1),
   p.value = c(0.02, 0.03),
   FDR = c(0.03, 0.04),
   statistic = c(2.8, 2.5)
 )
-prefer <- ContrastsTable$new(prefer_df, subject_id = "protein_Id", model_name = "prefer")
-add <- ContrastsTable$new(add_df, subject_id = "protein_Id", model_name = "add")
+prefer <- contrasts_table(prefer_df, feature_id = "protein_Id", model_name = "prefer")
+add <- contrasts_table(add_df, feature_id = "protein_Id", model_name = "add")
 merged <- merge_contrasts_results(prefer, add)
 merged$merged$get_contrasts()
 }
 \seealso{
 Other modelling:
-\code{\link{AnovaExtractor}},
-\code{\link{Contrasts}},
-\code{\link{ContrastsDEqMSFacade}},
-\code{\link{ContrastsDEqMSVoomFacade}},
+\code{\link{ContrastsComparison}},
 \code{\link{ContrastsFacadeBase}},
-\code{\link{ContrastsFirth}},
-\code{\link{ContrastsFirthFacade}},
-\code{\link{ContrastsHurdleFacade}},
-\code{\link{ContrastsHurdleNestedFacade}},
-\code{\link{ContrastsLMFacade}},
-\code{\link{ContrastsLMImputeFacade}},
-\code{\link{ContrastsLimma}},
-\code{\link{ContrastsLimmaFacade}},
-\code{\link{ContrastsLimmaImputeFacade}},
-\code{\link{ContrastsLimmaVoomFacade}},
-\code{\link{ContrastsLimmaVoomImputeFacade}},
-\code{\link{ContrastsLimpaFacade}},
-\code{\link{ContrastsLimpaNestedFacade}},
-\code{\link{ContrastsLmerNestedFacade}},
-\code{\link{ContrastsModerated}},
-\code{\link{ContrastsModeratedDEqMS}},
 \code{\link{ContrastsPlotter}},
-\code{\link{ContrastsRLMFacade}},
-\code{\link{ContrastsROPECA}},
-\code{\link{ContrastsROPECANestedFacade}},
-\code{\link{ContrastsROPECAV2}},
-\code{\link{ContrastsROPECAV2NestedFacade}},
-\code{\link{ContrastsRfitFacade}},
-\code{\link{ContrastsRfitImputeFacade}},
-\code{\link{ContrastsTable}},
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=LR_test]{LR_test()}},
-\code{\link{Model}},
-\code{\link{ModelFirth}},
-\code{\link{ModelLimma}},
-\code{\link{StrategyLM}},
-\code{\link{StrategyLimma}},
-\code{\link{StrategyLimpa}},
-\code{\link{StrategyLmer}},
-\code{\link{StrategyLogistf}},
-\code{\link{StrategyRLM}},
-\code{\link{StrategyRfit}},
 \code{\link[=build_contrast_analysis]{build_contrast_analysis()}},
 \code{\link[=build_model]{build_model()}},
-\code{\link[=build_model_glm_protein]{build_model_glm_protein()}},
-\code{\link[=build_model_impute]{build_model_impute()}},
-\code{\link[=build_model_limma]{build_model_limma()}},
-\code{\link[=build_model_limma_impute]{build_model_limma_impute()}},
-\code{\link[=build_model_limma_voom]{build_model_limma_voom()}},
-\code{\link[=build_model_limma_voom_impute]{build_model_limma_voom_impute()}},
-\code{\link[=build_model_limpa]{build_model_limpa()}},
-\code{\link[=build_model_logistf]{build_model_logistf()}},
-\code{\link[=compute_borrowed_variance]{compute_borrowed_variance()}},
-\code{\link[=compute_borrowed_variance_limma]{compute_borrowed_variance_limma()}},
-\code{\link[=compute_contrast]{compute_contrast()}},
-\code{\link[=compute_lmer_contrast]{compute_lmer_contrast()}},
-\code{\link[=df.residual.rfit_prolfqua]{df.residual.rfit_prolfqua()}},
-\code{\link[=get_anova_df]{get_anova_df()}},
-\code{\link[=get_complete_model_fit]{get_complete_model_fit()}},
-\code{\link[=get_p_values_pbeta]{get_p_values_pbeta()}},
-\code{\link[=group_label]{group_label()}},
+\code{\link[=contrasts_table]{contrasts_table()}},
 \code{\link[=impute_from_model]{impute_from_model()}},
-\code{\link[=impute_refit_singular]{impute_refit_singular()}},
-\code{\link[=linfct_from_model]{linfct_from_model()}},
-\code{\link[=linfct_matrix_contrasts]{linfct_matrix_contrasts()}},
 \code{\link[=list_facades]{list_facades()}},
 \code{\link[=lookup_facade]{lookup_facade()}},
-\code{\link[=model_analyse]{model_analyse()}},
-\code{\link[=model_summary]{model_summary()}},
-\code{\link[=moderated_p_deqms]{moderated_p_deqms()}},
-\code{\link[=moderated_p_deqms_long]{moderated_p_deqms_long()}},
-\code{\link[=moderated_p_limma]{moderated_p_limma()}},
-\code{\link[=new_imputed_model]{new_imputed_model()}},
-\code{\link[=nobs.rfit_prolfqua]{nobs.rfit_prolfqua()}},
-\code{\link[=pivot_model_contrasts_to_wide]{pivot_model_contrasts_to_wide()}},
+\code{\link[=nested_model_test]{nested_model_test()}},
 \code{\link{prolfqua_analysis_methods}},
-\code{\link[=register_facade]{register_facade()}},
-\code{\link[=sigma.rfit_prolfqua]{sigma.rfit_prolfqua()}},
-\code{\link[=sim_build_models_lm]{sim_build_models_lm()}},
-\code{\link[=sim_build_models_lmer]{sim_build_models_lmer()}},
-\code{\link[=sim_build_models_logistf]{sim_build_models_logistf()}},
-\code{\link[=sim_make_model_lm]{sim_make_model_lm()}},
-\code{\link[=sim_make_model_lmer]{sim_make_model_lmer()}},
-\code{\link[=strategy_limma]{strategy_limma()}},
-\code{\link[=strategy_limpa]{strategy_limpa()}},
-\code{\link[=strategy_logistf]{strategy_logistf()}},
-\code{\link[=summary_ROPECA_median_p_scaled]{summary_ROPECA_median_p_scaled()}},
-\code{\link[=vcov.rfit_prolfqua]{vcov.rfit_prolfqua()}}
+\code{\link[=register_facade]{register_facade()}}
 }
 \concept{modelling}

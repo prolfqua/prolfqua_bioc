@@ -7,13 +7,13 @@
 #'
 #' @param mean_myfct mean of squared residuals minus trigamma correction
 #' @return scalar prior degrees of freedom (d0)
-#' @keywords internal
+#' @noRd
 find_d0_deqms <- function(mean_myfct) {
   if (is.na(mean_myfct) || mean_myfct <= 0) {
     return(Inf)
   }
   d0 <- 2 * limma::trigammaInverse(mean_myfct)
-  return(max(d0, 0.1))
+  max(d0, 0.1)
 }
 
 
@@ -31,21 +31,8 @@ find_d0_deqms <- function(mean_myfct) {
 #' @param loess_span span parameter for LOESS fit (default 0.75)
 #' @param confint confidence level for intervals (default 0.95)
 #' @return data.frame with added moderated.* columns
-#' @export
-#' @family modelling
-#' @keywords internal
-#' @examples
-#' mm <- data.frame(
-#'   sigma = c(0.25, 0.32, 0.28, 0.40, 0.35),
-#'   df = rep(6, 5),
-#'   statistic = c(2.1, -1.8, 0.5, 3.0, -2.2),
-#'   std.error = c(0.8 / 2.1, 0.6 / 1.8, 0.2 / 0.5, 1.2 / 3.0, 0.9 / 2.2),
-#'   diff = c(0.8, -0.6, 0.2, 1.2, -0.9),
-#'   count = c(2, 3, 4, 6, 8)
-#' )
-#' res <- moderated_p_deqms(mm, count_col = "count")
-#' "moderated.p.value" %in% colnames(res)
-moderated_p_deqms <- function(mm, count_col, df = "df", estimate = "diff", loess_span = 0.75, confint = 0.95) {
+#' @noRd
+.moderated_p_deqms <- function(mm, count_col, df = "df", estimate = "estimate", loess_span = 0.75, confint = 0.95) {
   logvar <- log(mm$sigma^2)
   log2count <- log2(mm[[count_col]])
   df_res <- mm[[df]]
@@ -53,8 +40,21 @@ moderated_p_deqms <- function(mm, count_col, df = "df", estimate = "diff", loess
   # Handle edge cases: remove NAs/Infs for fitting
   ok <- is.finite(logvar) & is.finite(log2count) & is.finite(df_res) & df_res > 0
   if (sum(ok) < 4) {
-    # Too few observations for LOESS — fall back to standard limma moderation
-    return(moderated_p_limma(mm, df = df, estimate = estimate, confint = confint))
+    # Too few observations for LOESS - fall back to standard limma moderation
+    return(.moderated_p_limma(mm, df = df, estimate = estimate, confint = confint))
+  }
+  # The variance ~ count curve needs at least two counts; with one, loess returns NaN or fails in predict()
+  if (length(unique(log2count[ok])) < 2L) {
+    abort_prolfqua(
+      "DEqMS moderation needs different counts in `",
+      count_col,
+      "`: all ",
+      sum(ok),
+      " proteins with a residual variance have count ",
+      mm[[count_col]][ok][1],
+      ". For data without peptide counts use the limma method.",
+      class = "prolfqua_error_constant_counts"
+    )
   }
 
   # Fit variance ~ count curve using LOESS
@@ -117,7 +117,7 @@ moderated_p_deqms <- function(mm, count_col, df = "df", estimate = "diff", loess
   mm$moderated.conf.low <- conf_low
   mm$moderated.conf.high <- conf_high
 
-  return(mm)
+  mm
 }
 
 
@@ -132,22 +132,14 @@ moderated_p_deqms <- function(mm, count_col, df = "df", estimate = "diff", loess
 #' @param estimate name of the fold change column
 #' @param loess_span span parameter for LOESS fit (default 0.75)
 #' @return data.frame with moderated columns added
-#' @export
-#' @family modelling
-#' @keywords internal
-#' @examples
-#' mm <- data.frame(
-#'   contrast = rep(c("A_vs_B", "C_vs_D"), each = 5),
-#'   sigma = rep(c(0.25, 0.32, 0.28, 0.40, 0.35), 2),
-#'   df = rep(6, 10),
-#'   statistic = rep(c(2.1, -1.8, 0.5, 3.0, -2.2), 2),
-#'   std.error = rep(c(0.8 / 2.1, 0.6 / 1.8, 0.2 / 0.5, 1.2 / 3.0, 0.9 / 2.2), 2),
-#'   diff = rep(c(0.8, -0.6, 0.2, 1.2, -0.9), 2),
-#'   count = rep(c(2, 3, 4, 6, 8), 2)
-#' )
-#' res <- moderated_p_deqms_long(mm, count_col = "count")
-#' table(res$contrast)
-moderated_p_deqms_long <- function(mm, count_col, group_by_col = "contrast", estimate = "diff", loess_span = 0.75) {
+#' @noRd
+.moderated_p_deqms_long <- function(
+  mm,
+  count_col,
+  group_by_col = "contrast",
+  estimate = "estimate",
+  loess_span = 0.75
+) {
   dfg <- mm |>
     dplyr::group_by(dplyr::across(dplyr::all_of(group_by_col))) |>
     tidyr::nest()
@@ -160,7 +152,7 @@ moderated_p_deqms_long <- function(mm, count_col, group_by_col = "contrast", est
     warning_env$messages <- character()
     group_data <- dfg[i, setdiff(names(dfg), "data"), drop = FALSE]
     result_i <- withCallingHandlers(
-      moderated_p_deqms(
+      .moderated_p_deqms(
         dfg$data[[i]],
         count_col = count_col,
         estimate = estimate,
@@ -216,27 +208,25 @@ moderated_p_deqms_long <- function(mm, count_col, group_by_col = "contrast", est
       nrow(dfg),
       warning_examples
     )
-    warning(msg, call. = FALSE)
+    rlang::warn(msg, class = "prolfqua_fit_failed")
   }
 
-  return(xx)
+  xx
 }
 
 
 #' DEqMS count-dependent moderated contrasts
 #'
 #' Decorator that wraps any Contrasts object and applies count-dependent
-#' empirical Bayes variance shrinkage. Similar to \code{\link{ContrastsModerated}}
+#' empirical Bayes variance shrinkage. Similar to \code{ContrastsModerated}
 #' but the prior variance depends on the number of quantified peptides/PSMs
 #' per protein: proteins with many peptides get less shrinkage, proteins with
 #' few peptides get more.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #'
-#' istar <- sim_lfq_data_protein_config(Nprot = 50)
+#' istar <- sim_lfq_data(n_proteins = 50)
 #' protIntensity <- istar$data
 #' config <- istar$config
 #'
@@ -261,7 +251,7 @@ moderated_p_deqms_long <- function(mm, count_col, group_by_col = "contrast", est
 #'   count_column = "nrPeptides")
 #'
 #' bb <- deqms$get_contrasts()
-#' stopifnot(all(c("diff", "p.value", "FDR", "sigma") %in% colnames(bb)))
+#' stopifnot(all(c("estimate", "p.value", "FDR", "sigma") %in% colnames(bb)))
 #'
 #' # Merge with LOD-imputed refits for proteins the plain lm cannot estimate
 #' imp <- ContrastsLMImputeFacade$new(lProt, "~ group_", Contr)$contrast
@@ -270,16 +260,17 @@ moderated_p_deqms_long <- function(mm, count_col, group_by_col = "contrast", est
 #' cs <- deqms$get_contrast_sides()
 #' cslf <- deqms$get_linfct()
 #' ctrwide <- deqms$to_wide()
-#' cp <- deqms$get_Plotter()
+#' cp <- deqms$get_plotter()
 #' cp$volcano()
 #'
+#' @noRd
 ContrastsModeratedDEqMS <- R6::R6Class(
   classname = "ContrastsModeratedDEqMS",
   inherit = ContrastsInterface,
   public = list(
     #' @field Contrast Class implementing the Contrast interface
     Contrast = NULL,
-    #' @field count_df data.frame with subject_id + count column
+    #' @field count_df data.frame with feature_id + count column
     count_df = NULL,
     #' @field count_column name of the count column in count_df
     count_column = character(),
@@ -287,14 +278,14 @@ ContrastsModeratedDEqMS <- R6::R6Class(
     loess_span = numeric(),
     #' @field model_name name of model
     model_name = character(),
-    #' @field subject_id columns with subject_id (proteinID)
-    subject_id = character(),
+    #' @field feature_id columns with feature_id (proteinID)
+    feature_id = character(),
     #' @field p.adjust function to adjust p-values
     p.adjust = NULL,
     #' @description
     #' initialize
     #' @param Contrast class implementing the ContrastInterface
-    #' @param count_df data.frame with subject_id columns and a count column
+    #' @param count_df data.frame with feature_id columns and a count column
     #' @param count_column name of the count column in count_df
     #' @param loess_span span for LOESS variance fit (default 0.75)
     #' @param model_name name of the model
@@ -310,7 +301,7 @@ ContrastsModeratedDEqMS <- R6::R6Class(
       if (!is.data.frame(count_df)) {
         abort_bad_argument("count_df", "be a data frame")
       }
-      missing <- setdiff(c(Contrast$subject_id, count_column), names(count_df))
+      missing <- setdiff(c(Contrast$feature_id, count_column), names(count_df))
       if (length(missing) > 0) {
         abort_missing_columns(missing, data_nm = "count_df")
       }
@@ -321,11 +312,11 @@ ContrastsModeratedDEqMS <- R6::R6Class(
         abort_bad_argument("loess_span", "be one finite number in (0, 1]")
       }
       self$Contrast <- Contrast
-      self$subject_id <- Contrast$subject_id
-      # Aggregate count_df to one row per subject_id (max count)
+      self$feature_id <- Contrast$feature_id
+      # Aggregate count_df to one row per feature_id (max count)
       count_df <- count_df |>
-        dplyr::group_by(dplyr::across(dplyr::all_of(Contrast$subject_id))) |>
-        dplyr::summarise(!!count_column := max(!!rlang::sym(count_column), na.rm = TRUE), .groups = "drop")
+        dplyr::group_by(dplyr::across(dplyr::all_of(Contrast$feature_id))) |>
+        dplyr::summarise(!!count_column := max(.data[[count_column]], na.rm = TRUE), .groups = "drop")
       # Replace -Inf (from all-NA groups) with NA
       count_df[[count_column]][is.infinite(count_df[[count_column]])] <- NA
       self$count_df <- count_df
@@ -341,13 +332,13 @@ ContrastsModeratedDEqMS <- R6::R6Class(
     },
     #' @description
     #' get linear functions from contrasts
-    #' @param global logical TRUE - get linear functions for all models
+    #' @param global ignored; kept for compatibility with `Contrasts$get_linfct(global = )`. The linear functions
+    #'   come from the wrapped contrast object
     get_linfct = function(global = TRUE) {
       self$Contrast$get_linfct()
     },
     #' @description
     #' applies DEqMS-style count-dependent moderation
-    #' @seealso \code{\link{moderated_p_deqms_long}}
     #' @param all should all columns be returned (default FALSE)
     get_contrasts = function(all = FALSE) {
       contrast_result <- self$Contrast$get_contrasts(all = FALSE)
@@ -356,7 +347,8 @@ ContrastsModeratedDEqMS <- R6::R6Class(
       contrast_result <- dplyr::inner_join(
         contrast_result,
         self$count_df,
-        by = self$subject_id
+        by = self$feature_id,
+        relationship = "many-to-one"
       )
 
       # Ensure count >= 1 to avoid log2(0)
@@ -365,11 +357,11 @@ ContrastsModeratedDEqMS <- R6::R6Class(
         1
       )
 
-      contrast_result <- moderated_p_deqms_long(
+      contrast_result <- .moderated_p_deqms_long(
         contrast_result,
         count_col = self$count_column,
         group_by_col = "contrast",
-        estimate = "diff",
+        estimate = "estimate",
         loess_span = self$loess_span
       )
 
@@ -380,11 +372,11 @@ ContrastsModeratedDEqMS <- R6::R6Class(
 
       contrast_result <- dplyr::ungroup(contrast_result)
 
-      # modelName and estimate_type pass through from the wrapped contrast
+      # model_name and estimate_type pass through from the wrapped contrast
       # unchanged; the DEqMS moderation is described in the methods text.
       .stop_if_missing_columns(contrast_result, super$column_description()$column_name, "return contrasts")
 
-      return(contrast_result)
+      contrast_result
     }
   ),
   private = list(

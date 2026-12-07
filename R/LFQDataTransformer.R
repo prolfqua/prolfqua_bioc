@@ -2,12 +2,15 @@
 
 #' Decorate LFQData with Methods for transforming Intensities
 #'
+#' Transformations of the response of an [LFQData] object: log2, robust scaling (`robscale()`), centring to a
+#' reference subset, subtraction of sample offsets and any function applied to the intensity array or matrix.
+#' Used by [transform_lfqdata()] and [transform_response()]; methods return the transformer, the result is in `$lfq`.
+#'
 #' @return An R6 class generator.
-#' @export
 #'
 #' @examples
 #'
-#' istar <- sim_lfq_data_peptide_config(Nprot = 50)
+#' istar <- sim_lfq_data(level = "peptide", n_proteins = 50)
 #' lfqdata <- LFQData$new(istar$data, istar$config)
 #'
 #' lfqcopy <- lfqdata$get_copy()
@@ -16,8 +19,8 @@
 #' x <- lfqTrans$intensity_array(log2)
 #'
 #' x$lfq$is_transformed()
-#' x <- x$intensity_matrix(robust_scale)
-#' plotter <- x$lfq$get_Plotter()
+#' x <- x$intensity_matrix()
+#' plotter <- x$lfq$get_plotter()
 #' plotter$intensity_distribution_density()
 #'
 #' # transform by asinh root and scale
@@ -26,7 +29,7 @@
 #' lfqTrans <- lfqcopy$get_Transformer()
 #' x <- lfqTrans$intensity_array(asinh)
 #' mads1 <- mean(x$get_scales()$mads)
-#' x <- lfqTrans$intensity_matrix(robust_scale, force = TRUE)
+#' x <- lfqTrans$intensity_matrix(force = TRUE)
 #' mads2 <- mean(x$get_scales()$mads)
 #' stopifnot(abs(mads1 - mads2) < 1e-8)
 #'
@@ -48,14 +51,14 @@
 #'
 #' lfqTransCheck$log2()
 #' lfqTransCheck$get_scales()
-#' lfqTransCheck$lfq$get_Plotter()$intensity_distribution_density()
+#' lfqTransCheck$lfq$get_plotter()$intensity_distribution_density()
 #'
-#' if(require("vsn")){
+#' if (requireNamespace("vsn", quietly = TRUE)) {
 #'  res <- lfqTrans$intensity_matrix( .func = vsn::justvsn)
-#'  res$lfq$get_Plotter()$intensity_distribution_density()
+#'  res$lfq$get_plotter()$intensity_distribution_density()
 #'  res$get_scales()
 #' }
-#' if(require("preprocessCore")){
+#' if (requireNamespace("preprocessCore", quietly = TRUE)) {
 #' quant <- function(y){
 #'  ynorm <- preprocessCore::normalize.quantiles(y)
 #'  rownames(ynorm) <- rownames(y)
@@ -63,13 +66,13 @@
 #'  return(ynorm)
 #' }
 #'  res <- lfqTrans$intensity_matrix( .func = quant)
-#'  res$lfq$get_Plotter()$intensity_distribution_density()
+#'  res$lfq$get_plotter()$intensity_distribution_density()
 #' }
 #'
 #'
 #' #subset scaling
 #'
-#' istar2 <- sim_lfq_data_peptide_config()
+#' istar2 <- sim_lfq_data(level = "peptide")
 #' lfqdata2 <- LFQData$new(istar2$data, istar2$config)
 #' lfqdata2 <- lfqdata2$get_Transformer()$intensity_array(log2)$lfq
 #' head(lfqdata2$hierarchy())
@@ -77,11 +80,11 @@
 #' internal$hierarchy()
 #' tr <- lfqdata2$get_Transformer()
 #' tr$center_to_reference(internal)
-#' pl <- tr$lfq$get_Plotter()
+#' pl <- tr$lfq$get_plotter()
 #' pl$intensity_distribution_density()
-#' lfqdata2$get_Plotter()$intensity_distribution_density()
+#' lfqdata2$get_plotter()$intensity_distribution_density()
 #' robscale <- lfqdata2$get_Transformer()$robscale_subset(internal)$lfq
-#' robscale$get_Plotter()$intensity_distribution_density()
+#' robscale$get_plotter()$intensity_distribution_density()
 #'
 #' # Apply a one-unit log2 offset to the first sample
 #' tr <- lfqdata$get_Transformer()$log2()
@@ -90,10 +93,9 @@
 #' offsets[1] <- 1
 #' tr$subtract_sample_offsets(offsets)
 #'
-#' @srrstatsTODO {G2.16} Log transforms diagnose zeros/negatives; limit: no shared Inf/NaN policy before every model
-#'   backend.
-#' @srrstatsTODO {RE2.3} Transformer centering is explicit; limit: its inferential effect on contrasts lacks
-#'   documentation/tests.
+#' @srrstats {G2.16} Log transforms turn zeros into NA and warn on negatives; Inf, -Inf and NaN responses raise a
+#'   classed error before every fit and aggregation. Limit: no option to ignore or remove non-finite values, by design.
+#' @noRd
 LFQDataTransformer <- R6::R6Class(
   "LFQDataTransformer",
   public = list(
@@ -118,12 +120,13 @@ LFQDataTransformer <- R6::R6Class(
     #' get mean and variance and standard deviation in each sample
     #' @return list with means and mads
     get_scales = function() {
-      get_robscales(self$lfq)
+      .lfqdata_robscales(self$lfq)
     },
     #' @description
     #' robust scale data
     #' @param colname new name of transformed column
-    #' @param preserve_mean should original mean value be preserved TRUE, if FALSE then center at zero
+    #' @param preserve_mean should original mean value be preserved TRUE, if FALSE then center at zero; changes the
+    #'   average abundance, not the contrasts (see section "Centring and contrasts")
     #' @return LFQDataTransformer (self)
     robscale = function(preserve_mean = TRUE, colname = "transformedIntensity") {
       res <- self$robscale_subset(self$lfq, preserve_mean = preserve_mean, colname = colname)
@@ -133,7 +136,7 @@ LFQDataTransformer <- R6::R6Class(
     #' log2 transform and robust scale data based on subset
     #' @param lfqsubset LFQData subset to use for normalization
     #' @param preserve_mean should original mean value be preserved TRUE, if FALSE then center at zero
-    #' @param colname - how to name the transformed intensities, default transformedIntensity
+    #' @param colname how to name the transformed intensities, default transformedIntensity
     #' @return LFQDataTransformer (self)
     #'
     robscale_subset = function(lfqsubset, preserve_mean = TRUE, colname = "transformed_abundance") {
@@ -141,9 +144,9 @@ LFQDataTransformer <- R6::R6Class(
         abort_bad_argument("lfqsubset", "have the same transformation state (is_transformed) as self")
       }
       cfg <- self$lfq$get_config()$clone(deep = TRUE)
-      scaled <- prolfqua::scale_with_subset(self$lfq, lfqsubset, preserve_mean = preserve_mean, colname = colname)
+      scaled <- .scale_with_subset(self$lfq, lfqsubset, preserve_mean = preserve_mean, colname = colname)
       cfg$set_response(scaled$colname)
-      self$lfq <- LFQData$new(scaled$data, cfg)
+      self$lfq <- LFQData$new(scaled$data, cfg, provenance = self$lfq$get_provenance_log())
       invisible(self)
     },
     #' @description
@@ -156,7 +159,7 @@ LFQDataTransformer <- R6::R6Class(
         abort_bad_argument("lfqsubset", "have the same transformation state (is_transformed) as self")
       }
       if (!self$lfq$is_transformed()) {
-        warning("data should be log2 transformed")
+        warning("The data should be log2-transformed.")
       }
       self$lfq <- center_to_reference_cfg(self$lfq, lfqsubset)
       invisible(self)
@@ -179,7 +182,7 @@ LFQDataTransformer <- R6::R6Class(
       data[[colname]] <- data[[response]] - matched_offsets
       cfg <- self$lfq$get_config()$clone(deep = TRUE)
       cfg$set_response(colname)
-      self$lfq <- LFQData$new(data, cfg, prefix = self$lfq$prefix)
+      self$lfq <- LFQData$new(data, cfg, prefix = self$lfq$prefix, provenance = self$lfq$get_provenance_log())
       invisible(self)
     },
 
@@ -189,41 +192,59 @@ LFQDataTransformer <- R6::R6Class(
     #' @param force transformation on already transformed data.
     #' @param transformed whether the result counts as transformed; set
     #'   \code{FALSE} for a back-transformation such as \code{exp}
+    #' @param .funcname name of the function, used to name the new response column
     #'
     #' @return LFQDataTransformer (self)
     #'
-    intensity_array = function(.func = log2, force = FALSE, transformed = TRUE) {
-      .funcname <- deparse(match.call()$.func)
+    intensity_array = function(
+      .func = log2,
+      force = FALSE,
+      transformed = TRUE,
+      .funcname = deparse(substitute(.func))
+    ) {
       private$.set_transformed(
         force,
-        prolfqua::transform_work_intensity(self$lfq$data_long(), self$lfq$response(), .func, .funcname),
+        .transform_work_intensity(self$lfq$data_long(), self$lfq$response(), .func, .funcname),
         transformed = transformed
       )
     },
     #' @description
     #' pass a function which works with matrices, e.g., vsn::justvsn
     #' @param .func any function taking a matrix and returning a matrix
-    #'   (columns sample, rows feature, e.g. `base::scale()`), default
-    #'   `robust_scale`
+    #'   (columns sample, rows feature, e.g. `base::scale()`); default: robust scaling, which centres each
+    #'   sample on its median and scales it by its MAD, as `$robscale()`
     #' @param force transformation on data already transformed
     #' @return LFQDataTransformer (self)
     #'
-    intensity_matrix = function(.func = robust_scale, force = FALSE) {
+    intensity_matrix = function(.func = .robust_scale, force = FALSE) {
       .funcname <- deparse(match.call()$.func)
-      private$.set_transformed(force, prolfqua::apply_to_response_matrix(self$lfq, .func, .funcname))
+      private$.set_transformed(force, .apply_to_response_matrix(self$lfq, .func, .funcname))
     }
   ),
   private = list(
     # `res` (list with data and colname) is a promise: the transformation only runs if it is applied
     .set_transformed = function(force, res, transformed = TRUE) {
       if (self$lfq$is_transformed() && !force) {
-        warning("data already transformed. If you still want to log2 tranform, set force = TRUE")
+        warning("The data are already transformed; set `force = TRUE` to log2-transform them again.")
         return(invisible(self))
       }
       cfg <- self$lfq$get_config()$clone(deep = TRUE)
       cfg$set_response(res$colname)
       cfg$is_response_transformed <- transformed
-      self$lfq <- LFQData$new(res$data, cfg)
+      response <- self$lfq$response()
+      result <- LFQData$new(res$data, cfg, provenance = self$lfq$get_provenance_log())
+      zeros <- res$zeros %||% rep(FALSE, nrow(res$data))
+      log <- result$get_provenance_log()
+      log$record(
+        "log transform",
+        "values set to NA",
+        .key_ids(res$data[zeros, ], self$lfq$hierarchy_keys()),
+        "zero intensity (not detected)",
+        n = sum(zeros),
+        response = response
+      )
+      log$report()
+      self$lfq <- result
       invisible(self)
     }
   )
@@ -261,54 +282,40 @@ LFQDataTransformer <- R6::R6Class(
 #' @param response character, name of the response column to transform
 #' @param .func function to transform intensities e.g. log2
 #' @param .funcname name of function (used for creating new column name)
-#' @return list with `data` (data.frame) and `colname` (new column name)
-#' @export
-#' @keywords internal
-#' @examples
-#'
-#' istar <- sim_lfq_data_peptide_config()
-#' config <- istar$config
-#' res <- transform_work_intensity(
-#'   istar$data, config$get_response(), .func = log2
-#' )
-#' stopifnot("log2_abundance" %in% colnames(res$data))
-#' res <- transform_work_intensity(
-#'   istar$data, config$get_response(), .func = asinh
-#' )
-#' stopifnot("asinh_abundance" %in% colnames(res$data))
-#'
-transform_work_intensity <- function(pdata, response, .func, .funcname = NULL) {
+#' @return list with `data` (data.frame), `colname` (new column name) and `zeros` (logical, rows whose zero
+#'   intensity became `NA`)
+#' @details For `log`, `log2` and `log10`, zero intensities mean "not detected" and become `NA`; LFQData records
+#'   them in its provenance. Negative intensities become `NaN` with one `prolfqua_negative_intensity` warning;
+#'   fitting and aggregation then reject them.
+#' @noRd
+.transform_work_intensity <- function(pdata, response, .func, .funcname = NULL) {
   newcol <- paste(.funcname %||% deparse(match.call()$.func), response, sep = "_")
   vals <- pdata[[response]]
+  zeros <- rep(FALSE, nrow(pdata))
   if (identical(.func, log2) || identical(.func, log) || identical(.func, log10)) {
-    n_zero <- sum(vals == 0, na.rm = TRUE)
-    n_neg <- sum(vals < 0, na.rm = TRUE)
-    if (n_neg > 0) {
-      warning(
-        "log transform: ",
-        n_neg,
-        " negative values in '",
-        response,
-        "' will produce NaN. Consider filtering or using asinh."
+    negative <- !is.na(vals) & vals < 0
+    if (any(negative)) {
+      rlang::warn(
+        paste0(
+          "Log transform: ",
+          sum(negative),
+          " negative values in `",
+          response,
+          "` become NaN. Consider filtering or using asinh."
+        ),
+        class = "prolfqua_negative_intensity"
       )
+      vals[negative] <- NaN
     }
-    if (n_zero > 0) {
-      warning(
-        "log transform: ",
-        n_zero,
-        " zeros in '",
-        response,
-        "' will produce -Inf. Consider replacing zeros with NA first."
-      )
-    }
+    # 0 means not detected: a missing observation, not -Inf.
+    zeros <- !is.na(vals) & vals == 0
+    pdata[[response]][zeros] <- NA
+    vals[zeros] <- NA
   }
 
-  pdata <- pdata |>
-    dplyr::mutate(
-      !!sym(newcol) := .func(!!sym(response))
-    )
-  inform_prolfqua("Column added : ", newcol)
-  return(list(data = pdata, colname = newcol))
+  pdata[[newcol]] <- .func(vals)
+  inform_prolfqua("Transformed response column added: ", newcol)
+  list(data = pdata, colname = newcol, zeros = zeros)
 }
 
 #' Takes matrix of responses and converts into tibble
@@ -318,24 +325,10 @@ transform_work_intensity <- function(pdata, response, .func, .funcname = NULL) {
 #' @param config AnalysisConfiguration (needed for column name mapping)
 #' @param data optional data.frame to join back to
 #' @param sep separator used to unite the hierarchy keys
-#' @export
-#'
-#' @keywords internal
-#' @examples
-#' dd <- prolfqua::sim_lfq_data_peptide_config()
-#' lfqdata <- prolfqua::LFQData$new(dd$data, dd$config)
-#' res <- tidy_to_wide_config(lfqdata, as.matrix = TRUE)
-#'
-#' res_scaled <- scale(res$data)
-#' xx <- response_matrix_as_tibble(
-#'   res_scaled, "srm_intensityScaled", lfqdata$get_config()
-#' )
-#' xx <- response_matrix_as_tibble(
-#'   res_scaled, "srm_intensityScaled",
-#'   lfqdata$get_config(), lfqdata$data_long()
-#' )
-#'
-response_matrix_as_tibble <- function(pdata, value, config, data = NULL, sep = "~lfq~") {
+#' @return a long-format tibble with the hierarchy key, sample name and `value` columns; if `data`
+#'   is given, `data` joined with these values
+#' @noRd
+.response_matrix_as_tibble <- function(pdata, value, config, data = NULL, sep = "~lfq~") {
   pdata <- dplyr::bind_cols(
     tibble::tibble("row.names" := rownames(pdata)),
     tibble::as_tibble(pdata)
@@ -350,70 +343,92 @@ response_matrix_as_tibble <- function(pdata, value, config, data = NULL, sep = "
     pdata,
     "row.names",
     delim = sep,
-    names = unique(c(config$hierarchy_keys(), config$isotope_label))
+    names = config$hierarchy_keys()
   )
   if (!is.null(data)) {
     pdata <- dplyr::inner_join(
       data,
       pdata,
-      by = unique(c(config$hierarchy_keys(), config$isotope_label, config$sample_name))
+      by = unique(c(config$hierarchy_keys(), config$sample_name)),
+      relationship = "one-to-one"
     )
   }
-  return(pdata)
+  pdata
 }
 
-#' compute median and mad on matrix
-#' @keywords internal
+#' Compute medians and MADs of a matrix along one margin
+#' @param data numeric matrix, samples in columns
+#' @param dim margin to summarise: 2 for columns (samples), 1 for rows
 #'
+#' @noRd
 .get_robscales <- function(data, dim = 2) {
-  medians <- apply(data, dim, median, na.rm = TRUE)
-  data <- sweep(data, dim, medians, "-")
-  mads <- apply(data, dim, mad, na.rm = TRUE)
-  return(list(medians = medians, mads = mads))
+  .robscales(asplit(data, dim), if (dim == 2) "sample" else "row", dimnames(data)[[dim]])
 }
 
-#' compute median and standard deviation for each sample
-#' @export
-#' @keywords internal
-#' @family preprocessing
-#' @examples
+#' Medians and MADs of each element of a list of numeric vectors
 #'
+#' The MAD of each vector is computed after subtracting its median.
+#' @param values list of numeric vectors, one per sample (or row)
+#' @param unit what an element is, for the error message
+#' @param labels element names for the error message
+#' @return a list with the numeric vectors `medians` and `mads`, named as `values`
+#' @noRd
+.robscales <- function(values, unit, labels = names(values)) {
+  empty <- vapply(values, function(x) all(is.na(x)), logical(1), USE.NAMES = FALSE)
+  if (any(empty)) {
+    labels <- labels %||% as.character(seq_along(empty))
+    abort_prolfqua(
+      "Robust scaling needs at least one non-missing value per ",
+      unit,
+      "; none in ",
+      toString(paste0("`", labels[empty], "`")),
+      ". Remove ",
+      if (sum(empty) == 1L) "it" else "them",
+      " before scaling.",
+      class = "prolfqua_error_bad_argument"
+    )
+  }
+  medians <- vapply(values, stats::median, numeric(1), na.rm = TRUE)
+  mads <- vapply(
+    seq_along(values),
+    function(i) stats::mad(values[[i]] - medians[[i]], na.rm = TRUE),
+    numeric(1)
+  )
+  names(mads) <- names(medians)
+  list(medians = medians, mads = mads)
+}
+
+#' Compute the median and MAD of each sample
 #'
-#' bb <- prolfqua::sim_lfq_data_peptide_config()
-#' lfqdata <- prolfqua::LFQData$new(bb$data, bb$config)
-#' lfqdata <- lfqdata$get_Transformer()$log2()$lfq
-#' s1 <- get_robscales(lfqdata)
-#'
-#' res <- scale_with_subset(lfqdata, lfqdata)
-#' lfqres <- prolfqua::LFQData$new(res$data, lfqdata$get_config()$clone(deep = TRUE))
-#' s2 <- get_robscales(lfqres)
-#' abs(mean(s1$mads) - mean(s2$mads)) < 0.1
-#'
-#'
-get_robscales <- function(lfqdata) {
-  data <- tidy_to_wide_config(lfqdata, as.matrix = TRUE)$data
-  scales <- .get_robscales(data)
-  return(scales)
+#' From the long data, without the wide matrix; samples sorted as the columns of `data_wide()`.
+#' @param lfqdata [LFQData] object with the data and its configuration
+#' @return a list with the numeric vectors `medians` and `mads`, with one element per sample
+#' @noRd
+.lfqdata_robscales <- function(lfqdata) {
+  data <- lfqdata$data_long()
+  sample <- data[[lfqdata$sample_name()]]
+  samples <- sort(unique(sample), method = "radix")
+  .robscales(split(data[[lfqdata$response()]], factor(sample, levels = samples)), "sample")
 }
 
 
-#' robust scale wrapper
-#' @keywords internal
-#' @family preprocessing
-#' @export
-#' @examples
-#' mat <- matrix(c(1, 2, 3, 4, 10, 12), nrow = 3)
-#' scaled <- robust_scale(mat)
-#' dim(scaled)
-#' @srrstatsTODO {G5.8c} Tests cover zero MAD, constant heatmaps and missing groups; limit: constant/all-NA model inputs
-#'   remain.
-robust_scale <- function(data, dim = 2, preserve_mean = FALSE) {
+#' Robustly scale a matrix by medians and MADs
+#' @param data numeric matrix
+#' @param dim margin to scale: 2 scales each column (sample), 1 each row
+#' @param preserve_mean if TRUE, add the mean of the medians back
+#' @return a matrix like `data`, centred by the median of each column (`dim = 2`) or row (`dim = 1`) and divided
+#'   by its MAD relative to the mean MAD; only centred, with a warning, if a MAD is zero; with
+#'   `preserve_mean = TRUE` the mean of the medians is added back
+#' @srrstats {G5.8c} Tests cover zero MAD, constant heatmaps, missing groups, and proteins with all-NA or constant
+#'   responses in model fits (test-missing-nonfinite.R).
+#' @noRd
+.robust_scale <- function(data, dim = 2, preserve_mean = FALSE) {
   .apply_robscales(
     data,
     .get_robscales(data, dim = dim),
     preserve_mean,
     dim,
-    "SKIPPING scaling step in robust_scale: one or more MAD values are zero."
+    "Skipping the scaling step in `robust_scale()`: one or more MAD values are zero."
   )
 }
 
@@ -428,7 +443,7 @@ robust_scale <- function(data, dim = 2, preserve_mean = FALSE) {
 #' @noRd
 .apply_robscales <- function(data, scales, preserve_mean, dim, zero_mad_warning) {
   data <- sweep(data, dim, scales$medians, "-")
-  if (any(scales$mads == 0)) {
+  if (any(.is_zero(scales$mads))) {
     warning(zero_mad_warning)
   } else {
     data <- sweep(data, dim, scales$mads / mean(scales$mads), "/")
@@ -439,78 +454,51 @@ robust_scale <- function(data, dim = 2, preserve_mean = FALSE) {
 
 #' Apply function requiring a matrix to tidy table
 #'
-#' @param lfqdata LFQData object
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param .func function taking and returning a matrix
 #' @param .funcname name of function (used for creating new column)
 #' @return list with `data` (data.frame) and `colname` (new column name)
-#' @export
-#' @keywords internal
-#' @family preprocessing
-#' @examples
-#'
-#' bb <- sim_lfq_data_peptide_config(Nprot = 100)
-#' lfqdata <- LFQData$new(bb$data, bb$config)
-#' res <- apply_to_response_matrix(lfqdata, .func = base::scale)
-#' stopifnot("abundance_base..scale" %in% colnames(res$data))
-#'
-#' res <- apply_to_response_matrix(lfqdata, .func = robust_scale)
-#'
-#' if (require("vsn")) {
-#'   res <- apply_to_response_matrix(lfqdata, .func = vsn::justvsn)
-#' }
-#'
-apply_to_response_matrix <- function(lfqdata, .func, .funcname = NULL) {
+#' @noRd
+.apply_to_response_matrix <- function(lfqdata, .func, .funcname = NULL) {
   colname <- make.names(paste(lfqdata$response(), .funcname %||% deparse(match.call()$.func), sep = "_"))
-  mat <- tidy_to_wide_config(lfqdata, as.matrix = TRUE)$data
+  mat <- .tidy_to_wide_config(lfqdata, as.matrix = TRUE)$data
   mat <- .func(mat)
-  data <- response_matrix_as_tibble(
+  data <- .response_matrix_as_tibble(
     mat,
     colname,
     lfqdata$get_config(),
     lfqdata$data_long()
   )
-  return(list(data = data, colname = colname))
+  list(data = data, colname = colname)
 }
 
 #' Scale data using a subset of the data
 #'
 #' this should reduce the overall variance.
 #'
-#' @export
-#' @keywords internal
 #' @param lfqdata LFQData object with full dataset
 #' @param lfqsubset LFQData object with subset for computing scales
 #' @param preserve_mean default FALSE - sets mean to zero
 #' @param colname name of the scaled intensity column; default NULL uses \code{<response>_subset_scaled}
-#' @family preprocessing
 #' @return list with data, scales, and colname
-#' @examples
-#'
-#' bb <- sim_lfq_data_peptide_config(Nprot = 100)
-#' lfqdata <- LFQData$new(bb$data, bb$config)
-#' lfqdata <- lfqdata$get_Transformer()$log2()$lfq
-#' s1 <- get_robscales(lfqdata)
-#' res <- scale_with_subset(lfqdata, lfqdata)
-#' cfg <- lfqdata$get_config()$clone(deep = TRUE)
-#' cfg$set_response(res$colname)
-#' lfqres <- LFQData$new(res$data, cfg)
-#' s2 <- get_robscales(lfqres)
-#' stopifnot(abs(mean(s1$mads) - mean(s2$mads)) < 1e-6)
-scale_with_subset <- function(lfqdata, lfqsubset, preserve_mean = FALSE, colname = NULL) {
+#' @noRd
+.scale_with_subset <- function(lfqdata, lfqsubset, preserve_mean = FALSE, colname = NULL) {
   scaled_name <- make.names(paste(lfqdata$response(), "subset_scaled", sep = "_"))
-  scales <- .get_robscales(tidy_to_wide_config(lfqsubset, as.matrix = TRUE)$data)
-  mat <- .apply_robscales(
-    tidy_to_wide_config(lfqdata, as.matrix = TRUE)$data,
-    scales,
-    preserve_mean,
-    2,
-    "SKIPPING scaling step in scale_with_subset function."
-  )
-  data <- response_matrix_as_tibble(mat, scaled_name, lfqdata$get_config(), lfqdata$data_long())
-  if (!is.null(colname)) {
-    data <- dplyr::rename(data, !!colname := !!scaled_name)
+  scales <- .lfqdata_robscales(lfqsubset)
+  # long format, no wide matrix: centre and scale each value by the scales of its sample
+  data <- lfqdata$data_long()
+  idx <- match(as.character(data[[lfqdata$sample_name()]]), names(scales$medians))
+  scaled <- data[[lfqdata$response()]] - unname(scales$medians)[idx]
+  if (any(.is_zero(scales$mads))) {
+    warning("Skipping the scaling step in `scale_with_subset()`: one or more MAD values are zero.")
+  } else {
+    scaled <- scaled / unname(scales$mads / mean(scales$mads))[idx]
   }
-  return(list(data = data, scales = scales, colname = colname %||% scaled_name))
+  data[[scaled_name]] <- scaled + if (preserve_mean) mean(scales$medians) else 0
+  if (!is.null(colname)) {
+    data <- dplyr::rename(data, !!colname := dplyr::all_of(scaled_name))
+  }
+  list(data = data, scales = scales, colname = colname %||% scaled_name)
 }
 
 
@@ -528,35 +516,41 @@ center_to_reference <- function(
 ) {
   # Step 1: Calculate sample means for reference proteins
   sample_means <- df_reference |>
-    dplyr::group_by(!!rlang::sym(sample_name)) |>
+    dplyr::group_by(.data[[sample_name]]) |>
     dplyr::summarise(
       reference_mean = mean(.data[[abundance_column]], na.rm = TRUE),
       reference_median = median(.data[[abundance_column]], na.rm = TRUE),
       .groups = "drop"
     )
+  samples <- unique(as.character(df[[sample_name]]))
+  reference_median <- sample_means$reference_median[match(samples, as.character(sample_means[[sample_name]]))]
+  missing_samples <- samples[!is.finite(reference_median)]
+  if (length(missing_samples) > 0) {
+    abort_prolfqua("No finite reference intensity for samples: ", toString(missing_samples))
+  }
   # Step 2: Join back to original data and subtract sample means
   normalized_df <-
-    dplyr::left_join(df, sample_means, by = sample_name) |>
+    dplyr::left_join(df, sample_means, by = sample_name, relationship = "many-to-one") |>
     dplyr::mutate(
       # Create normalized abundance column
       centered_abundance_by_mean = .data[[abundance_column]] - reference_mean,
       centered_abundance_by_median = .data[[abundance_column]] - reference_median
     ) |>
     dplyr::select(-reference_mean, -reference_median) # Remove the temporary column
-  return(normalized_df)
+  normalized_df
 }
 
-#' center to reference
+#' Center data to a reference subset
 #'
 #' takes the median of the lfqdareference per sample and subtracts it from a copy of lfqdata
 #' @param lfqdata LFQData object containing the data to center
 #' @param lfqdareference LFQData object containing the reference subset
-#' @return The computed result.
-#' @export
+#' @return invisibly, a copy of `lfqdata` whose response `centered_abundance_by_median` is centred per sample to
+#'   the median of the reference subset.
 #' @examples
 #' # example code
 #'
-#' bb <- sim_lfq_data_peptide_config(Nprot = 100)
+#' bb <- sim_lfq_data(level = "peptide", n_proteins = 100)
 #' x <- LFQData$new(bb$data, bb$config)
 #' xc <- x$get_copy()
 #' xc$set_data(xc$data_long() |> dplyr::filter(protein_Id == "0EfVhX~3967"))
@@ -564,6 +558,7 @@ center_to_reference <- function(
 #' xxd$response()
 #' x$response()
 #'
+#' @noRd
 center_to_reference_cfg <- function(lfqdata, lfqdareference) {
   resdata <- lfqdata$get_copy()
   cfg <- resdata$get_config()

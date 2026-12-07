@@ -1,5 +1,5 @@
 #' Keep successful Firth fits with usable coefficients
-#' @param model_df table with one fitted model and diagnostics per subject
+#' @param model_df table with one fitted model and diagnostics per feature
 #' @noRd
 .filter_fitted_firth_models <- function(model_df) {
   model_df |>
@@ -12,21 +12,25 @@
 
 # Contrasts -----
 
-#' Estimate contrasts using Wald Test
+#' Contrasts of Firth logistic regression models
+#'
+#' Wald tests of contrasts of `ModelFirth` fits, one per feature and contrast, on the log-odds scale of
+#' protein detection. The reference distribution is normal (`df = Inf`), as in the coefficient table of logistf
+#' and `confint()`. Used by the `firth` method of [build_contrast_analysis()].
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examplesIf requireNamespace("logistf", quietly = TRUE)
 #'
-#' modi <- sim_build_models_logistf(model = "parallel3", weight_missing = 1)
+#' istar <- sim_lfq_data(n_proteins = 10, weight_missing = 1, seed = 3)
+#' modi <- build_model_glm_protein(LFQData$new(istar$data, istar$config), "~ group_")
 #' contrasts <- c(Avs = "group_A - group_B", AvsCtrl = "group_A - group_Ctrl")
 #'
 #' ctr <- ContrastsFirth$new(modi,contrasts)
 #' ctr$get_contrast_sides()
 #' ctr$get_linfct()
 #' ctr$get_contrasts()
-#' pl <- ctr$get_Plotter()
+#' pl <- ctr$get_plotter()
 #'
+#' @noRd
 ContrastsFirth <- R6::R6Class(
   "ContrastsFirth",
   inherit = ContrastsInterface,
@@ -37,8 +41,8 @@ ContrastsFirth <- R6::R6Class(
     contrasts = character(),
     #' @field model_name name of model
     model_name = character(),
-    #' @field subject_id name of column containing e.g., protein Id's
-    subject_id = character(),
+    #' @field feature_id name of column containing e.g., protein Id's
+    feature_id = character(),
     #' @field p.adjust function to adjust p-values (default prolfqua::adjust_p_values)
     p.adjust = NULL,
     #' @field contrast_result data frame containing results of contrast computation
@@ -58,7 +62,7 @@ ContrastsFirth <- R6::R6Class(
       self$models <- model
       self$contrasts <- contrasts
       self$model_name <- model_name
-      self$subject_id <- model$subject_id
+      self$feature_id <- model$feature_id
       self$p.adjust <- p.adjust
     },
     #' @description
@@ -76,7 +80,7 @@ ContrastsFirth <- R6::R6Class(
       models <- self$models$models
       models$model_df <- .filter_fitted_firth_models(models$model_df)
       models$model_df$linfct <- .linfct_per_model(models$model_df, self$contrasts, avg, "firth linfct")
-      return(models)
+      models
     },
     #' @description
     #' get table with contrast estimates
@@ -86,20 +90,20 @@ ContrastsFirth <- R6::R6Class(
     get_contrasts = function(all = FALSE) {
       if (is.null(self$contrast_result)) {
         models <- self$get_linfct()
-        contrast_result <- contrasts_linfct(
+        contrast_result <- .contrasts_linfct(
           models$model_df,
           models$model_df$linfct,
-          subject_id = self$subject_id,
+          feature_id = self$feature_id,
           contrastfun = function(m, linfct) {
             tryCatch(.compute_contrast(m, linfct, strategy = models$strategy), error = function(e) FALSE)
           }
         )
-        contrast_result <- .finalize_wald_contrasts(contrast_result, self$contrasts, self$subject_id, self$p.adjust)
+        contrast_result <- .finalize_wald_contrasts(contrast_result, self$contrasts, self$feature_id, self$p.adjust)
         self$contrast_result <- .stamp_model_identity(contrast_result, self$model_name, "observed")
       }
       res <- .select_wald_columns(self$contrast_result, all)
       .stop_if_missing_columns(res, super$column_description()$column_name, "return contrasts")
-      return(res)
+      res
     }
   )
 )

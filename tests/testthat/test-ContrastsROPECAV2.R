@@ -4,7 +4,7 @@
 # Median of n peptide z-scores per protein; the peptides of a protein share a
 # protein effect, so their z-scores have correlation rho.
 simulate_median_z <- function(n_prot, n, rho, seed) {
-  set.seed(seed)
+  withr::local_seed(seed)
   shared <- stats::rnorm(n_prot)
   own <- matrix(stats::rnorm(n_prot * n), n_prot)
   z <- sqrt(rho) * shared + sqrt(1 - rho) * own
@@ -14,7 +14,7 @@ simulate_median_z <- function(n_prot, n, rho, seed) {
 # Peptide abundances, 4 vs 4 samples; peptides of a protein share a sample effect
 # with variance rho (total variance 1), some values missing at random.
 simulate_correlated_peptides <- function(n_prot, n_pep, rho, missing = 0, seed = 1) {
-  set.seed(seed)
+  withr::local_seed(seed)
   samples <- paste0(rep(c("A", "B"), each = 4), "_", 1:4)
   data <- expand.grid(
     sampleName = samples,
@@ -37,7 +37,7 @@ simulate_correlated_peptides <- function(n_prot, n_pep, rho, missing = 0, seed =
 }
 
 test_that(".median_normal_sf matches simulated medians of normals", {
-  set.seed(1)
+  withr::local_seed(1)
   for (n in 1:6) {
     medians <- apply(matrix(stats::rnorm(4e4 * n), ncol = n), 1, stats::median)
     q <- stats::quantile(medians, c(0.95, 0.99), names = FALSE)
@@ -75,24 +75,24 @@ test_that(".ropeca_v2_pvalue reduces to the peptide test and to the independent 
 test_that(".ropeca_v2_rho estimates the within-protein peptide correlation", {
   muffle_warnings_matching(one_group_warning, expr = {
     strategy <- strategy_lm("abundance ~ group_")
-    subject_id <- c("protein_Id", "peptide_Id")
+    feature_id <- c("protein_Id", "peptide_Id")
 
     correlated <- simulate_correlated_peptides(300, 5, rho = 0.3, missing = 0.3)
-    model <- build_model(correlated, strategy, subject_id = subject_id)
-    expect_true(abs(.ropeca_v2_rho(model$model_df, subject_id, "sampleName") - 0.3) < 0.05)
+    model <- .build_model_strategy(correlated, strategy, feature_id = feature_id)
+    expect_true(abs(.ropeca_v2_rho(model$model_df, feature_id, "sampleName") - 0.3) < 0.05)
 
     independent <- simulate_correlated_peptides(300, 5, rho = 0, seed = 2)
-    model <- build_model(independent, strategy, subject_id = subject_id)
-    expect_true(.ropeca_v2_rho(model$model_df, subject_id, "sampleName") < 0.03)
+    model <- .build_model_strategy(independent, strategy, feature_id = feature_id)
+    expect_true(.ropeca_v2_rho(model$model_df, feature_id, "sampleName") < 0.03)
   })
 })
 
 test_that("ContrastsROPECAV2 checks its arguments", {
-  peptide_contrast <- list(subject_id = c("protein_Id", "peptide_Id"))
+  peptide_contrast <- list(feature_id = c("protein_Id", "peptide_Id"))
   expect_error(ContrastsROPECAV2$new(peptide_contrast, rho = 1), class = "prolfqua_error_bad_argument")
   expect_error(ContrastsROPECAV2$new(peptide_contrast, rho = NA_real_), class = "prolfqua_error_bad_argument")
   expect_error(
-    ContrastsROPECAV2$new(list(subject_id = "protein_Id"), rho = 0.2),
+    ContrastsROPECAV2$new(list(feature_id = "protein_Id"), rho = 0.2),
     class = "prolfqua_error_bad_argument"
   )
 })

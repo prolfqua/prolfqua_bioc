@@ -2,7 +2,7 @@
 % Please edit documentation in R/tidyMS_moderation.R
 \name{adjust_p_values}
 \alias{adjust_p_values}
-\title{adjust columns}
+\title{Adjust p-values for multiple testing}
 \usage{
 adjust_p_values(
   contrast_df,
@@ -21,10 +21,11 @@ adjust_p_values(
 \item{newname}{name of the new column with adjusted p-values}
 }
 \value{
-The computed result.
+\code{contrast_df}, ungrouped, with the Benjamini-Hochberg adjusted p-values in the column \code{newname},
+adjusted within each group of \code{group_by_col}.
 }
 \description{
-adjust columns
+Benjamini-Hochberg false discovery rate, computed separately within each contrast (or other group).
 }
 \examples{
 

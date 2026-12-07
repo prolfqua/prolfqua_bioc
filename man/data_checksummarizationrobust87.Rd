@@ -5,23 +5,22 @@
 \alias{data_checksummarizationrobust87}
 \title{Reference input for the robust summarisation check (87 percent)}
 \format{
-A data frame with 20 rows and the columns `log2Area`, `peptide_Id`,
-  `sampleName`.
+A data frame with 20 rows and the columns \code{log2Area}, \code{peptide_Id},
+\code{sampleName}.
 }
 \usage{
 data_checksummarizationrobust87
 }
 \description{
 log2 peptide areas of one protein, used by the tests of the robust
-(medpolish/rlm) protein summarisation. See `inst/script/README.md`.
+(medpolish/rlm) protein summarisation. See \code{system.file("script", "README.md", package = "prolfqua")}.
 }
 \seealso{
 Other data:
 \code{\link{PACKAGE_DATA}},
 \code{\link{data_checksummarizerobust69}},
 \code{\link{data_ionstar}},
-\code{\link[=prolfqua_data]{prolfqua_data()}},
-\code{\link{x5463yzwer453bbb}}
+\code{\link[=prolfqua_data]{prolfqua_data()}}
 }
 \concept{data}
 \keyword{internal}

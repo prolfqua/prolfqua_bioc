@@ -2,14 +2,14 @@
 % Please edit documentation in R/tidyMS_R6_Modelling.R
 \name{StrategyBase}
 \alias{StrategyBase}
-\title{Base class for per-subject model strategies}
+\title{Base class for per-feature model strategies}
 \value{
 An R6 class generator.
 }
 \description{
-Holds the fields, constructor and default methods shared by \code{\link{StrategyLM}},
-\code{\link{StrategyRLM}}, \code{\link{StrategyLmer}}, \code{\link{StrategyRfit}},
-\code{\link{StrategyLogistf}} and \code{\link{StrategyBinomial}}. A subclass implements the private
+Holds the fields, constructor and default methods shared by \code{StrategyLM},
+\code{StrategyRLM}, \code{StrategyLmer}, \code{StrategyRfit},
+\code{StrategyLogistf} and \code{StrategyBinomial}. A subclass implements the private
 \code{fit(x)} method and overrides only the methods that differ.
 }
 \keyword{internal}
@@ -20,7 +20,9 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
 
     \item{\code{model_name}}{name of model}
 
-    \item{\code{anova_df}}{ANOVA extractor, see \code{\link{AnovaExtractor}}}
+    \item{\code{anova_df}}{ANOVA extractor, see \code{AnovaExtractor}}
+
+    \item{\code{control}}{convergence controls passed to the fitting backend (empty for non-iterative fits)}
   }
   \if{html}{\out{</div>}}
 }
@@ -33,6 +35,7 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
     \item \href{#method-StrategyBase-contrast_fun}{\code{StrategyBase$contrast_fun()}}
     \item \href{#method-StrategyBase-df_residual}{\code{StrategyBase$df_residual()}}
     \item \href{#method-StrategyBase-sigma}{\code{StrategyBase$sigma()}}
+    \item \href{#method-StrategyBase-zero_residual_variance}{\code{StrategyBase$zero_residual_variance()}}
     \item \href{#method-StrategyBase-clone}{\code{StrategyBase$clone()}}
   }
 }
@@ -43,7 +46,7 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
   Create a new strategy
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{StrategyBase$new(modelstr, model_name = "Model")}
+    \preformatted{StrategyBase$new(modelstr, model_name = "Model", control = list())}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -51,6 +54,8 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
     \describe{
       \item{\code{modelstr}}{model formula string}
       \item{\code{model_name}}{name of model}
+      \item{\code{control}}{named list of convergence controls merged over the strategy's defaults; names the
+backend does not accept raise a classed error}
     }
     \if{html}{\out{</div>}}
   }
@@ -60,7 +65,7 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
 \if{html}{\out{<a id="method-StrategyBase-model_fun"></a>}}
 \if{latex}{\out{\hypertarget{method-StrategyBase-model_fun}{}}}
 \subsection{\code{StrategyBase$model_fun()}}{
-  Fit the model to one subject's data. A failed fit returns the error message.
+  Fit the model to one feature's data. A failed fit returns the error message.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{StrategyBase$model_fun(x, pb)}
@@ -69,7 +74,7 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{x}}{data.frame for one subject}
+      \item{\code{x}}{data.frame for one feature}
       \item{\code{pb}}{optional progress bar}
     }
     \if{html}{\out{</div>}}
@@ -108,7 +113,8 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{...}}{passed to \code{\link{compute_contrast}}}
+      \item{\code{...}}{\code{m} (fitted model), \code{linfct} (contrast weights on its coefficients) and
+\code{confint}, the confidence level (default 0.95)}
     }
     \if{html}{\out{</div>}}
   }
@@ -147,6 +153,27 @@ Holds the fields, constructor and default methods shared by \code{\link{Strategy
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{model}}{fitted model}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-StrategyBase-zero_residual_variance"></a>}}
+\if{latex}{\out{\hypertarget{method-StrategyBase-zero_residual_variance}{}}}
+\subsection{\code{StrategyBase$zero_residual_variance()}}{
+  Flag residual scales indistinguishable from zero (constant or noiseless response); their
+tests are set to NA
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{StrategyBase$zero_residual_variance(sigma, scale)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{sigma}}{residual scales, one per contrast row}
+      \item{\code{scale}}{response level of the same rows (average abundance)}
     }
     \if{html}{\out{</div>}}
   }

@@ -18,33 +18,46 @@ and return the diagnostic count table (inspect rows where n > 1) instead.}
 }
 \value{
 A tibble with the columns relevant for \code{configuration}
-  (sample, hierarchy, factor and response columns). Stops if any
-  hierarchy-key/sample combination is observed more than once (unless
-  \code{debug = TRUE}).
+(sample, hierarchy, factor and response columns). Stops if any
+hierarchy-key/sample combination is observed more than once (unless
+\code{debug = TRUE}).
 }
 \description{
 Extracts columns relevant for a configuration from a data frame
 and create new columns e.g. sampleName column etc.
 }
 \details{
-Configured factor source columns are converted to character
-  categorical labels, including numeric and ordered factors. Ordered levels
-  and their ordering are not retained. Names of \code{configuration$factors}
-  become the output predictor column names. Configured hierarchy columns are
-  combined into identifiers. Unconfigured columns and their attributes are
-  discarded; the returned table retains only configured analysis columns.
-  A missing sample name is derived from the file name. Missing isotope labels,
-  identification q-values and child counts receive the documented setup
-  defaults; adding child counts of one emits a warning.
+\code{setup_analysis()} is optional: \code{LFQData$new(setup = FALSE)}, the
+default, applies none of the steps below. Each step that changes the data
+says so with a message (class \code{prolfqua_message}) or warning:
+\itemize{
+\item several configured hierarchy or factor source columns are united into
+one key column (separator \code{configuration$sep}); avoid by configuring one
+column per key;
+\item factor source columns of class factor stay factors, so their level
+order sets the reference level of the design; an ordered factor becomes
+unordered and unused levels are dropped (both announced); numeric or
+logical source columns are converted to character labels (announced),
+whose reference level is the first sorted label; avoid by supplying
+character or unordered factor columns;
+names of \code{configuration$factors} become the predictor column names;
+\item a missing sample name is derived from the file name; avoid by
+supplying the sample name column;
+\item missing identification q-values and child counts
+receive default values (child counts of one with a warning); avoid by
+supplying these columns;
+\item unconfigured columns and their attributes are dropped; the returned
+table keeps only configured analysis columns;
+\item feature and sample combinations absent from the input are added as
+rows with NA response, so every feature has a row in every sample.
+}
 }
 \examples{
 
 # Example with a normValue column (e.g., creatinine)
+data <- sim_lfq_data(level = "peptide", n_proteins = 10, with_missing = FALSE)$data
+data$sampleName <- NULL
 set.seed(1234)
-data <- sim_lfq_data(Nprot = 10, PEPTIDE = TRUE, N = 4)
-data$nr_children <- 1
-data$isotopeLabel <- "light"
-data$qValue <- 0
 
 # Add creatinine values per sample (not per protein/peptide)
 sample_creatinine <- data |> dplyr::select(sample) |> dplyr::distinct() |>
@@ -53,9 +66,9 @@ data <- dplyr::inner_join(data, sample_creatinine, by = "sample")
 
 config <- AnalysisConfiguration$new()
 config$file_name = "sample"
-config$factors["group_"] = "group"
-config$hierarchy[["protein_Id"]] = c("proteinID", "idtype2")
-config$hierarchy[["peptide_Id"]] = "peptideID"
+config$factors["group_"] = "group_"
+config$hierarchy[["protein_Id"]] = "protein_Id"
+config$hierarchy[["peptide_Id"]] = "peptide_Id"
 config$set_response("abundance")
 config$norm_value = "creatinine"
 
@@ -67,14 +80,7 @@ Other configuration:
 \code{\link{AnalysisConfiguration}},
 \code{\link{ContrastConfiguration}},
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=R6_extract_values]{R6_extract_values()}},
-\code{\link[=complete_cases]{complete_cases()}},
-\code{\link[=list_to_ContrastConfiguration]{list_to_ContrastConfiguration()}},
-\code{\link[=make_interaction_column]{make_interaction_column()}},
-\code{\link[=make_reduced_hierarchy_config]{make_reduced_hierarchy_config()}},
-\code{\link[=sample_subset]{sample_subset()}},
-\code{\link[=separate_hierarchy]{separate_hierarchy()}},
-\code{\link[=table_factors]{table_factors()}},
-\code{\link[=table_factors_size]{table_factors_size()}}
+\code{\link[=list_to_contrast_configuration]{list_to_contrast_configuration()}},
+\code{\link[=r6_extract_values]{r6_extract_values()}}
 }
 \concept{configuration}

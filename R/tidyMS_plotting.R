@@ -1,3 +1,50 @@
+#' Prism-style ggplot theme used by all prolfqua plots
+#'
+#' White panel, black axis lines and outward ticks, bold axis titles, bold facet labels on a light grey strip,
+#' legend without box. Add it to your own ggplots to match the look of prolfqua figures.
+#' @param grid add faint major gridlines, for plots read against reference values (scatter, density)
+#' @param base_size base font size
+#' @return a ggplot2 theme
+#' @export
+#' @family plotting
+#' @examples
+#' ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) +
+#'   ggplot2::geom_point() +
+#'   theme_prolfqua(grid = TRUE)
+theme_prolfqua <- function(grid = FALSE, base_size = 12) {
+  th <- ggplot2::theme_classic(base_size = base_size) +
+    ggplot2::theme(
+      axis.line = ggplot2::element_line(colour = "black", linewidth = 0.6),
+      axis.ticks = ggplot2::element_line(colour = "black", linewidth = 0.6),
+      axis.ticks.length = ggplot2::unit(4, "pt"),
+      axis.text = ggplot2::element_text(colour = "black"),
+      axis.title = ggplot2::element_text(face = "bold"),
+      strip.text = ggplot2::element_text(face = "bold"),
+      strip.background = ggplot2::element_rect(fill = "grey92", colour = NA),
+      legend.background = ggplot2::element_blank(),
+      legend.key = ggplot2::element_blank(),
+      legend.title = ggplot2::element_text(face = "plain")
+    )
+  if (grid) {
+    th <- th + ggplot2::theme(panel.grid.major = ggplot2::element_line(colour = "grey90", linewidth = 0.3))
+  }
+  th
+}
+
+# theme_prolfqua() objects shared by the per-protein plots, so a list of plots holds one theme, not one per plot
+.prolfqua_themes <- new.env(parent = emptyenv())
+
+#' theme_prolfqua(grid), created once per session
+#' @param grid add faint major gridlines
+#' @noRd
+.theme_prolfqua_shared <- function(grid = FALSE) {
+  key <- if (grid) "grid" else "plain"
+  if (is.null(.prolfqua_themes[[key]])) {
+    .prolfqua_themes[[key]] <- theme_prolfqua(grid = grid)
+  }
+  .prolfqua_themes[[key]]
+}
+
 #' Decide whether sample counts allow a readable legend
 #' @param pdata long-format measurement table
 #' @param sample_name column identifying samples
@@ -67,18 +114,20 @@
 # light gray for missing (NA) cells in ComplexHeatmap output
 .HEATMAP_NA_COL <- "#D3D3D3"
 
-#' ggplot2's default discrete colour palette, reproduced with base grDevices so
+# point shapes for a second PCA factor: filled first, then hollow, then line shapes
+.PCA_SHAPES <- c(16, 17, 15, 18, 1, 2, 0, 5, 6, 3, 4, 8, 7, 9, 10, 12, 13, 11, 14)
+
+#' Colour-blind safe discrete palette for factor levels
 #'
-#' heatmap annotations and PCA can share one colour per factor level without
-#' pulling in scales as a direct dependency. hcl(h, l = 65, c = 100) over evenly
-#' spaced hues is exactly what scales::hue_pal() returns.
+#' Okabe-Ito without black for up to 8 levels, viridis beyond; both stay distinguishable under the common forms of
+#' colour blindness.
 #' @param n number of colours in the returned palette
 #' @noRd
-.hue_palette <- function(n) {
-  if (n < 1) {
-    return(character(0))
+.factor_palette <- function(n) {
+  if (n > 8L) {
+    return(grDevices::hcl.colors(n, "viridis"))
   }
-  grDevices::hcl(h = seq(15, 375, length.out = n + 1), l = 65, c = 100)[seq_len(n)]
+  unname(grDevices::palette.colors(palette = "Okabe-Ito"))[-1L][seq_len(n)]
 }
 
 #' Deterministic level -> colour map for each (non-numeric) factor column, shared
@@ -97,7 +146,7 @@
       next
     }
     levs <- levels(factor(values))
-    cols[[key]] <- stats::setNames(.hue_palette(length(levs)), levs)
+    cols[[key]] <- stats::setNames(.factor_palette(length(levs)), levs)
   }
   cols
 }
@@ -145,17 +194,17 @@
   )
 }
 
-#' Green-black-red diverging color function centered at zero, for row z-scored
+#' Blue-white-red diverging colour function centred at zero (colour-blind safe), for row z-scored
 #'
 #' abundance heatmaps. The range is symmetric around zero based on the data.
 #' @param matrix numeric feature-by-sample matrix
 #' @noRd
 .abundance_col_fun <- function(matrix) {
   m <- max(abs(matrix), na.rm = TRUE)
-  if (!is.finite(m) || m == 0) {
+  if (!is.finite(m) || .is_zero(m)) {
     m <- 1
   }
-  circlize::colorRamp2(c(-m, 0, m), c("green", "black", "red"))
+  circlize::colorRamp2(c(-m, 0, m), c("#2166AC", "#F7F7F7", "#B2182B"))
 }
 
 #' Compute pairwise heatmap distances from finite values
@@ -198,13 +247,14 @@
   matrix[stats::hclust(distance)$order, , drop = FALSE]
 }
 
-#' White-to-red color function for correlation heatmaps, ranging over the
+#' Color function for correlation heatmaps, spreading `color` evenly over the
 #'
-#' observed values (R-squared lives in [0, 1]).
+#' observed values (R-squared lives in \[0, 1\]).
 #' @param cres sample correlation matrix
 #' @param R2 show squared correlations
+#' @param color colours from the lowest to the highest value
 #' @noRd
-.cor_col_fun <- function(cres, R2 = FALSE) {
+.cor_col_fun <- function(cres, R2 = FALSE, color = c("white", "red")) {
   rng <- range(cres, na.rm = TRUE)
   lo <- if (R2) 0 else max(-1, rng[1])
   hi <- rng[2]
@@ -212,7 +262,7 @@
     lo <- 0
     hi <- 1
   }
-  circlize::colorRamp2(c(lo, hi), c("white", "red"))
+  circlize::colorRamp2(seq(lo, hi, length.out = length(color)), color)
 }
 
 #' Sequential blue-yellow-red color function for the raster of raw abundances.
@@ -229,54 +279,40 @@
   )
 }
 
-#' visualize intensity distributions
+#' Visualize intensity distributions
 #' @param pdata data.frame
-#' @param sample_name character — sample column name
-#' @param response character — intensity column name
-#' @param is_transformed logical — is intensity log-transformed?
+#' @param sample_name character - sample column name
+#' @param response character - intensity column name
+#' @param is_transformed logical - is intensity log-transformed?
+#' @return `plot_intensity_distribution_violin()`: a ggplot object with one violin of the intensities per sample
+#'   and the median marked.
 #'
-#' @export
-#'
-#' @keywords internal
-#' @import ggplot2
-#' @family plotting
-#' @examples
-#' istar <- sim_lfq_data_peptide_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' plot_intensity_distribution_violin(
-#'   lfq$data_long(), lfq$sample_name(), lfq$response(), lfq$is_transformed())
-#'
-plot_intensity_distribution_violin <- function(pdata, sample_name, response, is_transformed = FALSE) {
+#' @noRd
+.plot_intensity_distribution_violin <- function(pdata, sample_name, response, is_transformed = FALSE) {
   p <- ggplot(pdata, aes(x = .data[[sample_name]], y = .data[[response]])) +
-    geom_violin() +
+    theme_prolfqua() +
+    geom_violin(linewidth = 0.3) +
     theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)) +
     stat_summary(fun = median, geom = "point", size = 1, color = "black")
   if (!is_transformed) {
-    p <- p + scale_y_continuous(trans = "log10")
+    p <- p + scale_y_log10()
   }
-  return(p)
+  p
 }
 
 #' visualize intensity distributions
 #' @param pdata data.frame
-#' @param sample_name character — sample column name
-#' @param response character — intensity column name
-#' @param is_transformed logical — is intensity log-transformed?
+#' @param sample_name character - sample column name
+#' @param response character - intensity column name
+#' @param is_transformed logical - is intensity log-transformed?
 #' @param legend show legend. If `NA`, hide automatically when the number of
 #'   samples is larger than `max_legend_samples`.
 #' @param max_legend_samples maximum number of samples for automatic legend
 #'   display.
-#' @export
-#' @keywords internal
-#' @family plotting
-#' @rdname plot_intensity_distribution_violin
-#' @examples
-#' istar <- sim_lfq_data_peptide_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' plot_intensity_distribution_density(
-#'   lfq$data_long(), lfq$sample_name(), lfq$response(), lfq$is_transformed())
-#'
-plot_intensity_distribution_density <- function(
+#' @return `plot_intensity_distribution_density()`: a ggplot object with one density line of the intensities per
+#'   sample.
+#' @noRd
+.plot_intensity_distribution_density <- function(
   pdata,
   sample_name,
   response,
@@ -302,30 +338,29 @@ plot_intensity_distribution_density <- function(
       group = .data[[sample_name]]
     )
   ) +
-    geom_line(stat = "density")
+    theme_prolfqua(grid = TRUE) +
+    # missing intensities are expected in LFQ data; drop them without a warning
+    geom_line(stat = "density", na.rm = TRUE)
   if (!is_transformed) {
-    p <- p + scale_x_continuous(trans = "log10")
+    p <- p + scale_x_log10()
   }
   if (!.show_sample_legend(pdata, sample_name, legend, max_legend_samples)) {
     p <- p + ggplot2::guides(colour = "none")
   }
-  return(p)
+  p
 }
 
-#' visualize correlation among samples
-#' @param matrix numeric matrix — wide-format intensity data (samples as columns)
+#' Visualize correlation among samples
+#' @param matrix numeric matrix - wide-format intensity data (samples as columns)
+#' @param method correlation method, as for `.plot_heatmap_cor()`
+#' @param ... passed to [corrplot::corrplot.mixed()], e.g. `tl.cex` and `number.cex` for text size (default 1)
+#' @return invisibly, the list returned by [corrplot::corrplot.mixed()] with the correlation matrix `corr` and the
+#'   cell positions `corrPos`; called for its side effect of drawing the plot
 #'
-#' @export
-#' @keywords internal
-#' @family plotting
-#' @rdname plot_sample_correlation
-#' @examples
-#' istar <- sim_lfq_data_peptide_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' lfq <- lfq$get_Transformer()$log2()$lfq
-#' plot_sample_correlation(lfq$data_wide(as.matrix = TRUE)$data)
-plot_sample_correlation <- function(matrix) {
-  M <- cor(matrix, use = "pairwise.complete.obs")
+#' @noRd
+.plot_sample_correlation <- function(matrix, method = "pearson", ...) {
+  rlang::check_installed("corrplot", reason = "for sample correlation plots.")
+  M <- .sample_correlation(matrix, method)
   # up to 12 samples the lower panel shows the correlation values, otherwise pies (corrplot defaults otherwise)
   numbers <- nrow(M) <= 12
   res <- corrplot::corrplot.mixed(
@@ -333,43 +368,29 @@ plot_sample_correlation <- function(matrix) {
     upper = "ellipse",
     lower = if (numbers) "number" else "pie",
     lower.col = if (numbers) "black",
-    tl.cex = 0.6,
-    number.cex = if (numbers) 0.7 else 1,
     diag = "u",
     tl.pos = "lt",
     tl.col = "black",
-    mar = c(2, 5, 5, 2)
+    mar = c(2, 5, 5, 2),
+    ...
   )
   invisible(res)
 }
 
-#' plot peptides by factors and it's levels.
+#' Boxplot of feature intensities by factor levels
 #'
 #' @param pdata data.frame
 #' @param title name to show
-#' @param lfqdata LFQData object
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param facet_grid_on on which variable to run facet_grid
 #' @param beeswarm use beeswarm default FALSE
 #' @param show_mean show mean values
 #' @param pb progress bar
+#' @return a ggplot object with boxplots of the intensities in `pdata` per combination of factor levels, optionally
+#'   with the individual points and the means
 #'
-#' @export
-#' @keywords internal
-#' @examples
-#'
-#' istar <- sim_lfq_data_peptide_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' res <- plot_hierarchies_boxplot_df(lfq$data_long(), lfq)
-#' res$boxplot[[1]]
-#'
-#' xnested <- lfq$data_long() |>
-#'   dplyr::group_by(across(all_of(lfq$relevant_hierarchy_keys()))) |> tidyr::nest()
-#' p <- plot_hierarchies_boxplot(xnested$data[[1]], xnested$protein_Id[[1]],
-#'   lfq, beeswarm = FALSE, show_mean = TRUE)
-#' p <- plot_hierarchies_boxplot(xnested$data[[1]], xnested$protein_Id[[1]],
-#'   lfq, beeswarm = TRUE)
-#' p
-plot_hierarchies_boxplot <- function(
+#' @noRd
+.plot_hierarchies_boxplot <- function(
   pdata,
   title,
   lfqdata,
@@ -381,25 +402,51 @@ plot_hierarchies_boxplot <- function(
   if (!missing(pb)) {
     pb$tick()
   }
+  .plot_hierarchies_boxplot_default(
+    pdata,
+    title,
+    response = lfqdata$response(),
+    nr_children_col = lfqdata$nr_children_col(),
+    factor_keys = lfqdata$relevant_factor_keys(),
+    log_y = !lfqdata$is_transformed(),
+    facet_grid_on = facet_grid_on,
+    beeswarm = beeswarm,
+    show_mean = show_mean
+  )
+}
 
-  isotope_col <- lfqdata$isotope_label()
-  nr_children_col <- lfqdata$nr_children_col()
-  response <- lfqdata$response()
-
-  lil <- length(unique(pdata[[isotope_col]]))
-
-  pdata <- prolfqua::make_interaction_column(pdata, c(lfqdata$relevant_factor_keys()))
+#' Boxplot of one protein from column names only, so the plot's mappings do not hold the LFQData
+#' @param pdata long-format measurement data of one protein
+#' @param title plot title
+#' @param response response column
+#' @param nr_children_col child-count column
+#' @param factor_keys factor columns combined on the x axis
+#' @param log_y logarithmic intensity axis
+#' @param facet_grid_on column to facet on, or NULL
+#' @param beeswarm draw the points
+#' @param show_mean draw the means
+#' @noRd
+.plot_hierarchies_boxplot_default <- function(
+  pdata,
+  title,
+  response,
+  nr_children_col,
+  factor_keys,
+  log_y,
+  facet_grid_on,
+  beeswarm,
+  show_mean
+) {
+  pdata <- .make_interaction_column(pdata, c(factor_keys))
   pdata$size <- ifelse(pdata[[nr_children_col]] == 0, 2, pdata[[nr_children_col]])
   pdata[[nr_children_col]] <- as.factor(pdata[[nr_children_col]])
   p <- ggplot(pdata, aes(x = .data[["interaction"]], y = .data[[response]])) +
+    .theme_prolfqua_shared() +
     theme(axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1)) +
     ggtitle(title)
-  if (lil > 1) {
-    p <- p + aes(colour = .data[[isotope_col]])
-  }
 
-  if (!lfqdata$is_transformed()) {
-    p <- p + scale_y_continuous(trans = "log10")
+  if (log_y) {
+    p <- p + scale_y_log10()
   }
   p <- p + geom_boxplot()
   if (beeswarm) {
@@ -417,7 +464,7 @@ plot_hierarchies_boxplot <- function(
     p <- p +
       points +
       scale_shape_manual(values = shape_values) +
-      scale_size_continuous(range = range(pdata$size, na.rm = TRUE))
+      scale_size_continuous(range = c(1, 4))
   }
   if (show_mean) {
     p <- p + stat_summary(fun = mean, geom = "point", position = position_dodge(0.7), size = 3, shape = 3)
@@ -432,41 +479,28 @@ plot_hierarchies_boxplot <- function(
       )
   }
   if (!is.null(facet_grid_on) && (facet_grid_on %in% colnames(pdata))) {
-    p <- p + facet_grid(formula(paste0("~", facet_grid_on)))
+    p <- p + facet_grid(cols = vars(.data[[facet_grid_on]]))
   }
-  return(p)
+  p
 }
 
 
-#' generates peptide level plots for all Proteins
-#' @export
+#' Generate feature-level boxplots for all proteins
 #' @param pdata data.frame
-#' @param lfqdata LFQData object
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param hierarchy e.g. protein_Id default relevant_hierarchy_keys
 #' @param facet_grid_on default NULL
-#' @family plotting
-#' @keywords internal
-#' @examples
-#'
-#' istar <- sim_lfq_data_peptide_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' res <- plot_hierarchies_boxplot_df(lfq$data_long(), lfq)
-#' res$boxplot[[1]]
-#'
-#' lfq2 <- LFQData$new(
-#'   istar$data |> dplyr::filter(protein_Id %in% sample(protein_Id, 2)),
-#'   istar$config)
-#' res <- plot_hierarchies_boxplot_df(lfq2$data_long(), lfq2)
-#' res$boxplot[[1]]
-plot_hierarchies_boxplot_df <- function(
+#' @return a tibble with one row per element of `hierarchy`, a column (named after the `hierarchy` columns joined
+#'   by `+`) identifying it, and a list column `boxplot` of ggplot objects made by `.plot_hierarchies_boxplot()`
+#' @noRd
+.plot_hierarchies_boxplot_df <- function(
   pdata,
   lfqdata,
   hierarchy = lfqdata$relevant_hierarchy_keys(),
   facet_grid_on = NULL
 ) {
-  xnested <- pdata |> dplyr::group_by(across(all_of(hierarchy))) |> tidyr::nest()
+  xnested <- .nest_by_hierarchy(pdata, hierarchy)
   newcol <- paste(hierarchy, collapse = "+")
-  xnested <- xnested |> tidyr::unite(!!sym(newcol), all_of(hierarchy))
 
   pb <- .make_progress(nrow(xnested))
 
@@ -474,55 +508,74 @@ plot_hierarchies_boxplot_df <- function(
     dplyr::mutate(
       boxplot = map2(
         data,
-        !!sym(newcol),
-        plot_hierarchies_boxplot,
+        .data[[newcol]],
+        .plot_hierarchies_boxplot,
         lfqdata = lfqdata,
         facet_grid_on = facet_grid_on,
         pb = pb
       )
     )
-  return(dplyr::select(figs, all_of(c(newcol, "boxplot"))))
+  dplyr::select(figs, all_of(c(newcol, "boxplot")))
+}
+
+#' Nest the data per element of `hierarchy`, with the element id in a column named after the joined keys
+#' @param pdata long-format measurement data
+#' @param hierarchy key columns, e.g. protein_Id
+#' @noRd
+.nest_by_hierarchy <- function(pdata, hierarchy) {
+  xnested <- pdata |> dplyr::group_by(across(all_of(hierarchy))) |> tidyr::nest()
+  xnested |> tidyr::unite(!!paste(hierarchy, collapse = "+"), all_of(hierarchy))
 }
 
 
-#' plot correlation heatmap with annotations
+#' Sample-by-sample correlation matrix
+#' @param matrix numeric feature-by-sample matrix
+#' @param method a stats::cor() method name or a function of the matrix returning a correlation matrix
+#' @noRd
+#' @srrstats {G3.1, G3.1a} Sample correlations accept any `stats::cor()` method or a user function (`method` of
+#'   `LFQDataPlotter$heatmap_cor()`; test-tidyMS_plotting.R). Coefficient covariances come from the estimator of the
+#'   chosen `build_contrast_analysis()` method (least squares, M-estimation, rank-based, mixed, moderated, Firth) and
+#'   are returned by `vcov()`.
+.sample_correlation <- function(matrix, method) {
+  if (is.function(method)) {
+    result <- method(matrix)
+    if (!is.matrix(result) || !is.numeric(result) || !identical(dim(result), rep(ncol(matrix), 2L))) {
+      abort_bad_argument("method", "return a numeric sample-by-sample matrix when it is a function")
+    }
+    return(result)
+  }
+  method <- .arg_match_prolfqua(method, c("pearson", "spearman", "kendall"), "method")
+  stats::cor(matrix, use = "pairwise.complete.obs", method = method)
+}
+
+#' Plot a sample correlation heatmap with annotations
 #'
-#' @param matrix numeric matrix — wide-format intensity data
-#' @param annotation data.frame — sample annotation
-#' @param factor_keys character vector — factor column names for annotation
-#' @param sample_name character — sample name column
-#' @param R2 logical — plot R-squared instead of correlation
-#' @param color color palette
+#' @param matrix numeric matrix - wide-format intensity data
+#' @param annotation data.frame - sample annotation
+#' @param factor_keys character vector - factor column names for annotation
+#' @param sample_name character - sample name column
+#' @param R2 logical - plot R-squared instead of correlation
+#' @param color colours, spread evenly from the lowest to the highest correlation (default white to red)
 #' @param max_sample_label_chars maximum displayed sample label length. Labels
 #'   keep their suffix because sample prefixes are often shared.
+#' @param method correlation method: `"pearson"` (default), `"spearman"` or `"kendall"` for [stats::cor()] on
+#'   pairwise complete observations, or a function of the matrix returning a sample-by-sample correlation matrix
 #' @param ... passed to [ComplexHeatmap::Heatmap()]
-#' @export
-#' @keywords internal
-#' @family plotting
-#' @examplesIf requireNamespace("ComplexHeatmap", quietly = TRUE) && requireNamespace("circlize", quietly = TRUE)
-#'
-#' istar <- sim_lfq_data_protein_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' wide <- lfq$data_wide(as.matrix = TRUE)
-#' pheat_map <- plot_heatmap_cor(wide$data, wide$annotation,
-#'   lfq$factor_keys(), lfq$sample_name())
-#' stopifnot(methods::is(pheat_map, "Heatmap"))
-#' pheat_map <- plot_heatmap_cor(wide$data, wide$annotation,
-#'   lfq$factor_keys(), lfq$sample_name(), R2 = TRUE)
-#' stopifnot(methods::is(pheat_map, "Heatmap"))
-#'
-plot_heatmap_cor <- function(
+#' @return invisibly, a ComplexHeatmap `Heatmap` object of the clustered sample correlations (or R^2 values)
+#' @noRd
+.plot_heatmap_cor <- function(
   matrix,
   annotation,
   factor_keys,
   sample_name,
   R2 = FALSE,
-  color = colorRampPalette(c("white", "red"))(1024),
+  color = c("white", "red"),
   max_sample_label_chars = 20,
+  method = "pearson",
   ...
 ) {
   rlang::check_installed(c("ComplexHeatmap", "circlize"), reason = "for heatmaps.")
-  cres <- cor(matrix, use = "pa")
+  cres <- .sample_correlation(matrix, method)
   if (R2) {
     cres <- cres^2
   }
@@ -533,7 +586,7 @@ plot_heatmap_cor <- function(
   res <- .annotated_heatmap(
     plot_data,
     title,
-    .cor_col_fun(plot_data, R2),
+    .cor_col_fun(plot_data, R2, color),
     .heatmap_top_annotation(annotation, factor_keys, sample_name, colnames(plot_data)),
     max_sample_label_chars,
     cluster_columns = TRUE,
@@ -545,31 +598,25 @@ plot_heatmap_cor <- function(
 }
 
 
-#' plot heatmap with annotations
+#' Plot a row z-score heatmap with annotations
 #'
-#' @param matrix numeric matrix — wide-format intensity data
-#' @param annotation data.frame — sample annotation
-#' @param factor_keys character vector — factor column names for annotation
-#' @param sample_name character — sample name column
+#' @param matrix numeric matrix - wide-format intensity data
+#' @param annotation data.frame - sample annotation
+#' @param factor_keys character vector - factor column names for annotation
+#' @param sample_name character - sample name column
 #' @param na_fraction maximum fraction of missing values per row. Rows that
 #'   cannot be meaningfully z-scored are always removed.
 #' @param show_rownames if TRUE shows row names, default FALSE
 #' @param max_rownames_chars maximum displayed row label length
 #' @param max_sample_label_chars maximum displayed sample label length. Labels
 #'   keep their suffix because sample prefixes are often shared.
+#' @param cluster_rows if TRUE (default) order the rows by hierarchical clustering; FALSE keeps the row order of
+#'   `matrix`
 #' @param ... passed to [ComplexHeatmap::Heatmap()]
-#' @export
-#' @keywords internal
-#' @family plotting
-#' @examplesIf requireNamespace("ComplexHeatmap", quietly = TRUE) && requireNamespace("circlize", quietly = TRUE)
-#'
-#' istar <- sim_lfq_data_protein_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' wide <- lfq$data_wide(as.matrix = TRUE)
-#' p <- plot_heatmap(wide$data, wide$annotation, lfq$factor_keys(), lfq$sample_name())
-#' stopifnot(methods::is(p, "Heatmap"))
-#'
-plot_heatmap <- function(
+#' @return invisibly, a ComplexHeatmap `Heatmap` object of the row z-scored data; `NULL` with a warning if
+#'   `matrix` has no rows or no row can be z-scored
+#' @noRd
+.plot_heatmap <- function(
   matrix,
   annotation,
   factor_keys,
@@ -578,6 +625,7 @@ plot_heatmap <- function(
   show_rownames = FALSE,
   max_rownames_chars = 60,
   max_sample_label_chars = 20,
+  cluster_rows = TRUE,
   ...
 ) {
   rlang::check_installed(c("ComplexHeatmap", "circlize"), reason = "for heatmaps.")
@@ -595,7 +643,7 @@ plot_heatmap <- function(
     warning("No features have enough observed variation for a row z-scored heatmap.")
     return(NULL)
   }
-  plot_data <- .cluster_heatmap_rows(resdataf)
+  plot_data <- if (cluster_rows) .cluster_heatmap_rows(resdataf) else resdataf
   res <- .annotated_heatmap(
     plot_data,
     "row z-score",
@@ -612,11 +660,11 @@ plot_heatmap <- function(
 }
 
 
-#' plot heatmap without any clustering (use to show NA's)
-#' @param matrix numeric matrix — wide-format intensity data
-#' @param annotation data.frame — sample annotation
-#' @param factor_keys character vector — factor column names for annotation
-#' @param sample_name character — sample name column
+#' Plot a heatmap without clustering (use to show NAs)
+#' @param matrix numeric matrix - wide-format intensity data
+#' @param annotation data.frame - sample annotation
+#' @param factor_keys character vector - factor column names for annotation
+#' @param sample_name character - sample name column
 #' @param arrange either mean or var
 #' @param not_na if true than arrange by nr of NA's first and then by arrange
 #' @param show_rownames logical, show row names in heatmap
@@ -624,21 +672,10 @@ plot_heatmap <- function(
 #' @param max_sample_label_chars maximum displayed sample label length. Labels
 #'   keep their suffix because sample prefixes are often shared.
 #' @param ... additional arguments passed to [ComplexHeatmap::Heatmap()]
-#' @keywords internal
-#'
-#' @family plotting
-#' @export
-#' @examplesIf requireNamespace("ComplexHeatmap", quietly = TRUE) && requireNamespace("circlize", quietly = TRUE)
-#'
-#' istar <- sim_lfq_data_protein_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' wide <- lfq$data_wide(as.matrix = TRUE)
-#' rs <- plot_raster(wide$data, wide$annotation, lfq$factor_keys(), lfq$sample_name())
-#' stopifnot(methods::is(rs, "Heatmap"))
-#' rs <- plot_raster(wide$data, wide$annotation, lfq$factor_keys(), lfq$sample_name(), "var")
-#' stopifnot(methods::is(rs, "Heatmap"))
-#'
-plot_raster <- function(
+#' @return invisibly, a ComplexHeatmap `Heatmap` object of the abundances with rows ordered by `arrange` and
+#'   unclustered columns; `NULL` with a warning if `matrix` has fewer than two rows
+#' @noRd
+.plot_raster <- function(
   matrix,
   annotation,
   factor_keys,
@@ -680,25 +717,17 @@ plot_raster <- function(
 }
 
 
-#' plot heatmap of NA values
-#' @param matrix numeric matrix — wide-format intensity data
-#' @param annotation data.frame — sample annotation
-#' @param factor_keys character vector — factor column names for annotation
-#' @param sample_name character — sample name column
-#' @param limitrows max rows to display
+#' Plot a heatmap of missing values
+#' @param matrix numeric matrix - wide-format intensity data
+#' @param annotation data.frame - sample annotation
+#' @param factor_keys character vector - factor column names for annotation
+#' @param sample_name character - sample name column
+#' @param limitrows max rows to display; above it, `limitrows` evenly spaced rows
 #' @param distance distance method for clustering
-#' @export
-#' @keywords internal
-#' @family plotting
-#' @examplesIf requireNamespace("ComplexHeatmap", quietly = TRUE) && requireNamespace("circlize", quietly = TRUE)
-#'
-#' istar <- sim_lfq_data_peptide_config()
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' wide <- lfq$data_wide(as.matrix = TRUE)
-#' tmp <- plot_na_heatmap(wide$data, wide$annotation, lfq$factor_keys(), lfq$sample_name())
-#' stopifnot(methods::is(tmp, "Heatmap"))
-#'
-plot_na_heatmap <- function(matrix, annotation, factor_keys, sample_name, limitrows = 10000, distance = "binary") {
+#' @return a ComplexHeatmap `Heatmap` object marking the missing values of the rows that have any; `NULL` if fewer
+#'   than two such rows
+#' @noRd
+.plot_na_heatmap <- function(matrix, annotation, factor_keys, sample_name, limitrows = 10000, distance = "binary") {
   rlang::check_installed(c("ComplexHeatmap", "circlize"), reason = "for heatmaps.")
   if (!all(annotation[[sample_name]] %in% colnames(matrix))) {
     abort_bad_argument("annotation", "name only samples that are columns of `matrix`")
@@ -711,7 +740,8 @@ plot_na_heatmap <- function(matrix, annotation, factor_keys, sample_name, limitr
   if (nrow(matrix) > 1) {
     matrix <- if (nrow(matrix) > limitrows) {
       inform_prolfqua("limiting nr of rows to: ", limitrows)
-      matrix[sample(seq_len(nrow(matrix)), limitrows), ]
+      # evenly spaced rows: the same plot on every call
+      matrix[round(seq(1, nrow(matrix), length.out = limitrows)), , drop = FALSE]
     } else {
       matrix
     }
@@ -732,43 +762,32 @@ plot_na_heatmap <- function(matrix, annotation, factor_keys, sample_name, limitr
       use_raster = FALSE,
       show_heatmap_legend = FALSE
     )
-    return(resclust)
+    resclust
   } else {
-    return(NULL)
+    NULL
   }
 }
 
 
-#' plot PCA
-#' @param matrix numeric matrix — wide-format intensity data
-#' @param annotation data.frame — sample annotation
-#' @param sample_name character — sample name column
-#' @param factor_keys character vector — factor column names (first for color, second for shape)
+#' Plot a principal component analysis of the samples
+#' @param matrix numeric matrix - wide-format intensity data
+#' @param annotation data.frame - sample annotation
+#' @param sample_name character - sample name column
+#' @param factor_keys character vector - factor column names (first for color, second for shape)
 #' @param PC which principal components to plot
 #' @param add_txt show sample labels
 #' @param nudge label nudge distance
-#' @export
-#' @keywords internal
-#' @family plotting
-#' @examples
-#'
-#' istar <- sim_lfq_data_protein_config(with_missing = TRUE, weight_missing = .8, Nprot = 3000)
-#' lfq <- LFQData$new(istar$data, istar$config)
-#' wide <- lfq$data_wide(as.matrix = TRUE)
-#' tmp <- plot_pca(wide$data, wide$annotation, lfq$sample_name(), lfq$factor_keys(),
-#'   add_txt = TRUE, nudge = 0.01)
-#' stopifnot("ggplot" %in% class(tmp))
-#' tmp <- plot_pca(wide$data, wide$annotation, lfq$sample_name(), lfq$factor_keys())
-#' stopifnot("ggplot" %in% class(tmp))
-#'
-plot_pca <- function(matrix, annotation, sample_name, factor_keys, PC = c(1, 2), add_txt = FALSE, nudge = 0.1) {
+#' @return a ggplot object of the sample scores on the principal components `PC`, coloured by the first and shaped
+#'   by the second of `factor_keys`
+#' @noRd
+.plot_pca <- function(matrix, annotation, sample_name, factor_keys, PC = c(1, 2), add_txt = FALSE, nudge = 0.1) {
   if (length(PC) != 2) {
     abort_bad_argument("PC", "be two principal component numbers", not = toString(PC))
   }
-  impute_hint <- "missing values first, e.g. AggregateLimpa$new(lfqdata, impute_only = TRUE)$aggregate()."
+  impute_hint <- "missing values first, e.g. lfqdata$get_aggregator('limpa', impute_only = TRUE)$aggregate()."
 
   # Duplicated sample names become duplicated row names after transpose and
-  # cause a cartesian expansion in the join below — error early instead.
+  # cause a cartesian expansion in the join below - error early instead.
   dup_samples <- unique(colnames(matrix)[duplicated(colnames(matrix))])
   if (length(dup_samples) > 0) {
     abort_prolfqua(sprintf("PCA: duplicated sample names are not allowed: %s.", toString(dup_samples)))
@@ -817,17 +836,27 @@ plot_pca <- function(matrix, annotation, sample_name, factor_keys, PC = c(1, 2),
     ))
   }
 
-  xx <- inner_join(annotation, xx, by = sample_name)
+  xx <- inner_join(annotation, xx, by = sample_name, relationship = "many-to-one")
 
   sh <- factor_keys[2]
+  if (!is.na(sh) && length(unique(stats::na.omit(xx[[sh]]))) > length(.PCA_SHAPES)) {
+    inform_prolfqua(
+      "plot_pca: `",
+      sh,
+      "` has more than ",
+      length(.PCA_SHAPES),
+      " levels; points are not shaped by it."
+    )
+    sh <- NA
+  }
   point <- (if (!is.na(sh)) {
-    geom_point(aes(shape = !!sym(sh)))
+    geom_point(aes(shape = .data[[sh]]))
   } else {
     geom_point()
   })
 
   text <- ggrepel::geom_text_repel(
-    aes(label = !!sym(sample_name)),
+    aes(label = .data[[sample_name]]),
     min.segment.length = 0,
     box.padding = 0.35,
     point.padding = 0.25,
@@ -843,8 +872,9 @@ plot_pca <- function(matrix, annotation, sample_name, factor_keys, PC = c(1, 2),
   color_palette <- .factor_annotation_colors(annotation, factor_keys[1])[[factor_keys[1]]]
   x <- ggplot(
     xx,
-    aes(x = !!sym(pc_x), y = !!sym(pc_y), color = !!sym(factor_keys[1]), text = !!sym(sample_name))
+    aes(x = .data[[pc_x]], y = .data[[pc_y]], color = .data[[factor_keys[1]]], text = .data[[sample_name]])
   ) +
+    theme_prolfqua(grid = TRUE) +
     labs(
       x = paste0(pc_x, " (", round(variance_explained[PC[1]]), "% variance)"),
       y = paste0(pc_y, " (", round(variance_explained[PC[2]]), "% variance)")
@@ -861,7 +891,7 @@ plot_pca <- function(matrix, annotation, sample_name, factor_keys, PC = c(1, 2),
     x <- x + ggplot2::scale_colour_manual(values = color_palette)
   }
   if (!is.na(sh)) {
-    x <- x + ggplot2::scale_shape_manual(values = seq_along(unique(xx[[sh]])))
+    x <- x + ggplot2::scale_shape_manual(values = .PCA_SHAPES)
   }
-  return(x)
+  x
 }

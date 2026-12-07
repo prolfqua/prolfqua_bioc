@@ -2,7 +2,7 @@
 % Please edit documentation in R/LFQDataAggregator.R
 \name{AggregateMedpolish}
 \alias{AggregateMedpolish}
-\title{AggregateMedpolish}
+\title{Aggregate peptide intensities by median polish}
 \value{
 An R6 class generator.
 }
@@ -11,12 +11,12 @@ Aggregates peptide intensities to protein level using median polish.
 Works best with variance-stabilized (log-transformed) intensities.
 }
 \examples{
-istar <- prolfqua::sim_lfq_data_peptide_config()
+istar <- prolfqua::sim_lfq_data(level = "peptide")
 data <- istar$data |> dplyr::filter(protein_Id \%in\% sample(protein_Id, 100))
 lfqdata <- LFQData$new(data, istar$config)
-lfqTrans <- lfqdata$clone()$get_Transformer()$log2()$robscale()$lfq
+lfqTrans <- transform_lfqdata(lfqdata$clone(), "robscale")
 
-agg <- AggregateMedpolish$new(lfqTrans, "protein")
+agg <- lfqTrans$get_aggregator("medpolish", prefix = "protein")
 agg$aggregate()
 p <- agg$plot()
 p$plots[[1]]
@@ -25,34 +25,71 @@ p$plots[[1]]
 \seealso{
 Other LFQData:
 \code{\link{AggregateLimpa}},
-\code{\link{AggregateRlm}},
+\code{\link{AggregateLinearModel}},
 \code{\link{AggregateTopN}},
 \code{\link{AggregatorBase}},
 \code{\link{LFQData}},
 \code{\link{LFQDataPlotter}},
 \code{\link{LFQDataStats}},
 \code{\link{LFQDataSummariser}},
-\code{\link[=LFQDataToSummarizedExperiment]{LFQDataToSummarizedExperiment()}},
-\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}}
+\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}},
+\code{\link[=lfqdata_to_summarized_experiment]{lfqdata_to_summarized_experiment()}},
+\code{\link[=plot.LFQData]{plot.LFQData()}},
+\code{\link[=transform_lfqdata]{transform_lfqdata()}},
+\code{\link[=transform_response]{transform_response()}}
 }
 \concept{LFQData}
+\keyword{internal}
 \section{Super class}{
 \code{\link[prolfqua:AggregatorBase]{AggregatorBase}} -> \code{AggregateMedpolish}
+}
+\section{Public fields}{
+  \if{html}{\out{<div class="r6-fields">}}
+  \describe{
+    \item{\code{control}}{convergence controls of \code{stats::medpolish}: \code{maxiter} (default 10) and
+\code{eps} (default 0.01; the polish stops when the sum of absolute residuals changes by less than
+\code{eps} times that sum)}
+  }
+  \if{html}{\out{</div>}}
 }
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-AggregateMedpolish-initialize}{\code{AggregateMedpolish$new()}}
     \item \href{#method-AggregateMedpolish-aggregate}{\code{AggregateMedpolish$aggregate()}}
     \item \href{#method-AggregateMedpolish-clone}{\code{AggregateMedpolish$clone()}}
   }
 }
 \if{html}{\out{<details open><summary>Inherited methods</summary>
 <ul>
-  <li><span class="pkg-link" data-pkg="prolfqua" data-topic="AggregatorBase" data-id="initialize"><a href='../../prolfqua/html/AggregatorBase.html#method-AggregatorBase-initialize'><code>AggregatorBase$initialize()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="AggregatorBase" data-id="plot"><a href='../../prolfqua/html/AggregatorBase.html#method-AggregatorBase-plot'><code>AggregatorBase$plot()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="prolfqua" data-topic="AggregatorBase" data-id="write_plots"><a href='../../prolfqua/html/AggregatorBase.html#method-AggregatorBase-write_plots'><code>AggregatorBase$write_plots()</code></a></span></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-AggregateMedpolish-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-AggregateMedpolish-initialize}{}}}
+\subsection{\code{AggregateMedpolish$new()}}{
+  initialize
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{AggregateMedpolish$new(lfq, prefix = "protein", control = list())}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{lfq}}{LFQData}
+      \item{\code{prefix}}{default protein}
+      \item{\code{control}}{named list merged over the defaults; convergence controls of \code{stats::medpolish}:
+\code{maxiter} (default 10) and
+\code{eps} (default 0.01; the polish stops when the sum of absolute residuals changes by less than
+\code{eps} times that sum)}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-AggregateMedpolish-aggregate"></a>}}
 \if{latex}{\out{\hypertarget{method-AggregateMedpolish-aggregate}{}}}

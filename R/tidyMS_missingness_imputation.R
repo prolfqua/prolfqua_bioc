@@ -1,19 +1,19 @@
 #' Group statistics and limit of detection
 #'
 #' Computes per-group statistics of the abundances and, from them, the limit of
-#' detection (LOD) used by \code{\link{build_model_impute}} to impute groups
+#' detection (LOD) used by the \code{_impute} methods of \code{build_contrast_analysis()} to impute groups
 #' without observations.
 #'
 #' @return An R6 class generator.
 #' @export
 #' @examples
-#' dd <- prolfqua::sim_lfq_data_protein_config(Nprot = 100,weight_missing = 1)
-#' mh <- prolfqua::MissingHelpers$new(dd$data, dd$config, prob = 0.8)
+#' dd <- prolfqua::sim_lfq_data(n_proteins = 100,weight_missing = 1)
+#' mh <- prolfqua::MissingHelpers$new(LFQData$new(dd$data, dd$config), prob = 0.8)
 #' xx <- mh$get_stats()
 #' xx <- mh$get_lod()
 #'
-#' dd <- prolfqua::sim_lfq_data_2factor_config(Nprot = 100,weight_missing = 0.1)
-#' mh <- prolfqua::MissingHelpers$new(dd$data, dd$config, prob = 0.8)
+#' dd <- prolfqua::sim_lfq_data(design = "two_factor", n_proteins = 100,weight_missing = 0.1)
+#' mh <- prolfqua::MissingHelpers$new(LFQData$new(dd$data, dd$config), prob = 0.8)
 #' mh$get_stats()$interaction |> table()
 #' mh$get_lod()
 #'
@@ -21,9 +21,9 @@ MissingHelpers <- R6::R6Class(
   "MissingHelpers",
 
   public = list(
-    #' @field data data
+    #' @field data long-format data of the LFQData
     data = NULL,
-    #' @field config config
+    #' @field config AnalysisConfiguration of the LFQData
     config = NULL,
     #' @field prob quantile of groups with one observed value to estimate LOD
     prob = 0.5,
@@ -31,12 +31,14 @@ MissingHelpers <- R6::R6Class(
     stats = NULL,
     #' @description
     #' initialize
-    #' @param data data
-    #' @param config config
+    #' @param lfqdata [LFQData] object
     #' @param prob default 0.5, median of groups with one observed value
-    initialize = function(data, config, prob = 0.5) {
-      self$data <- data
-      self$config <- config
+    initialize = function(lfqdata, prob = 0.5) {
+      if (!inherits(lfqdata, "LFQData")) {
+        abort_bad_argument("lfqdata", "be an LFQData object")
+      }
+      self$data <- lfqdata$data_long()
+      self$config <- lfqdata$get_config()
       self$prob <- prob
     },
     #' @description
@@ -44,11 +46,11 @@ MissingHelpers <- R6::R6Class(
     #' @return data.frame
     get_stats = function() {
       if (is.null(self$stats)) {
-        self$stats <- prolfqua::summarize_stats_factors(
+        self$stats <- summarize_stats_factors(
           LFQData$new(self$data, self$config)
         )
       }
-      return(self$stats)
+      self$stats
     },
     #' @description
     #' determine limit of detection
@@ -61,7 +63,7 @@ MissingHelpers <- R6::R6Class(
       if (is.null(private$.lod_cache)) {
         private$.lod_cache <- .lod_from_group_stats(self$get_stats(), self$prob)
       }
-      return(private$.lod_cache)
+      private$.lod_cache
     }
   ),
   private = list(
@@ -78,8 +80,8 @@ MissingHelpers <- R6::R6Class(
 #' @param stats group means and observation counts
 #' @param prob quantile used to estimate the detection limit
 #' @noRd
-#' @srrstatsTODO {G2.15} LOD estimation excludes unavailable group means; limit: missing handling is not audited across
-#'   every helper.
+#' @srrstats {G2.15} LOD estimation excludes unavailable group means; summaries over possibly missing values set `na.rm`
+#'   explicitly or filter NA first (moderation prior df, topN q-value, ROPECA), and `which_missing()` rejects NA.
 .lod_from_group_stats <- function(stats, prob) {
   measured <- dplyr::filter(stats, .data$nrMeasured > 0)
   partial <- dplyr::filter(measured, .data$nrMeasured == 1 | .data$nrMeasured < .data$nrReplicates)

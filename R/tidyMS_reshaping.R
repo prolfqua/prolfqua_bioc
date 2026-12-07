@@ -1,52 +1,22 @@
 # Intensities to wide ----
 
-#' transform long to wide
-#' @param lfqdata LFQData object
+#' Transform long to wide format
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param as.matrix if TRUE return matrix, otherwise data.frame
 #' @param file_name if TRUE use file_name as column labels, otherwise sample_name
 #' @param sep separator for row IDs when as.matrix = TRUE
 #' @param value column name to pivot (default: lfqdata$response())
 #' @param row_keys columns identifying a row of the wide table (default: the
-#'   hierarchy keys and the isotope label). They must identify one value per
-#'   sample; e.g. drop the isotope label only for single-label data.
-#' @export
-#' @keywords internal
+#'   hierarchy keys). They must identify one value per sample.
 #' @return list with data, rowdata, and annotation (colData)
-#' @examples
-#'
-#' dd <- prolfqua::sim_lfq_data_peptide_config()
-#' lfqdata <- prolfqua::LFQData$new(dd$data, dd$config)
-#' res <- tidy_to_wide_config(lfqdata)
-#' testthat::expect_equal(nrow(res$rowdata), nrow(res$data))
-#' testthat::expect_equal(ncol(res$data) - ncol(res$rowdata) , nrow(res$annotation))
-#' res <- tidy_to_wide_config(lfqdata, as.matrix = TRUE)
-#' stopifnot(all(dim(res$data) == c(28,  12)))
-#' stopifnot(all(dim(res$annotation) == c(12,  4)))
-#' stopifnot(all(dim(res$rowdata) == c(28, 3)))
-#'
-#' res <- scale(res$data)
-#' tidy_to_wide_config(lfqdata, value = lfqdata$nr_children_col())
-#'
-#' res <- lfqdata$get_Aggregator("medpolish")
-#' x <- res$aggregate()
-#' towide <- tidy_to_wide_config(x, value = x$nr_children_col())
-#'
-#' dd <- prolfqua::sim_lfq_data_protein_config()
-#' lfqprot <- prolfqua::LFQData$new(dd$data, dd$config)
-#' xt <- tidy_to_wide_config(lfqprot, value = lfqprot$nr_children_col())
-#' xt$data
-#'
-#' # row names without the isotope label
-#' xh <- tidy_to_wide_config(lfqprot, as.matrix = TRUE, row_keys = lfqprot$hierarchy_keys())
-#' stopifnot(!any(grepl("light", rownames(xh$data))))
-#'
-tidy_to_wide_config <- function(
+#' @noRd
+.tidy_to_wide_config <- function(
   lfqdata,
   as.matrix = FALSE,
   file_name = FALSE,
   sep = "~lfq~",
   value = lfqdata$response(),
-  row_keys = c(lfqdata$hierarchy_keys(), lfqdata$isotope_label())
+  row_keys = lfqdata$hierarchy_keys()
 ) {
   data <- lfqdata$data_long()
   if (file_name) {
@@ -57,15 +27,15 @@ tidy_to_wide_config <- function(
 
   ids <- dplyr::select(
     data,
-    all_of(c(lfqdata$sample_name(), lfqdata$file_name(), lfqdata$factor_keys(), lfqdata$isotope_label()))
+    all_of(c(lfqdata$sample_name(), lfqdata$file_name(), lfqdata$factor_keys()))
   ) |>
     dplyr::distinct() |>
-    dplyr::arrange_at(newcolname)
+    dplyr::arrange(dplyr::pick(dplyr::all_of(newcolname)))
 
   long <- dplyr::select(data, all_of(c(row_keys, newcolname, value)))
   # the default keys are unique by setup_analysis(); a reduced key set may not be
   if (
-    !setequal(row_keys, c(lfqdata$hierarchy_keys(), lfqdata$isotope_label())) &&
+    !setequal(row_keys, lfqdata$hierarchy_keys()) &&
       anyDuplicated(long[c(row_keys, newcolname)]) > 0
   ) {
     abort_bad_argument("row_keys", "identify one value per sample", not = toString(row_keys))
@@ -79,16 +49,16 @@ tidy_to_wide_config <- function(
   if (as.matrix) {
     res_mat <- as.matrix(dplyr::select(res, -dplyr::all_of(row_keys)))
     names <- rowdata |>
-      tidyr::unite("newID", !!!dplyr::syms(row_keys), sep = sep) |>
+      tidyr::unite("newID", dplyr::all_of(row_keys), sep = sep) |>
       dplyr::pull("newID")
     rownames(res_mat) <- names
     res <- res_mat
   }
-  return(list(data = res, annotation = ids, rowdata = rowdata))
+  list(data = res, annotation = ids, rowdata = rowdata)
 }
 
 #' Input checks of lfqdata_from_wide(): `values` is a named list of matrices of one shape.
-#' @param values named list of feature-by-sample matrices with matching dimensions and column names
+#' @param values named list of feature-by-sample matrices with matching dimensions, row names and column names
 #' @noRd
 .check_wide_values <- function(values) {
   is_named_matrix_list <- is.list(values) &&
@@ -101,11 +71,15 @@ tidy_to_wide_config <- function(
   first <- values[[1]]
   same_shape <- vapply(
     values,
-    function(m) identical(dim(m), dim(first)) && identical(colnames(m), colnames(first)),
+    function(m) {
+      identical(dim(m), dim(first)) &&
+        identical(colnames(m), colnames(first)) &&
+        identical(rownames(m), rownames(first))
+    },
     logical(1)
   )
   if (!all(same_shape)) {
-    abort_bad_argument("values", "hold matrices with identical dimensions and column names")
+    abort_bad_argument("values", "hold matrices with identical dimensions, row names and column names")
   }
   invisible(TRUE)
 }
@@ -129,6 +103,15 @@ tidy_to_wide_config <- function(
   if (nrow(rowdata) != nrow(first)) {
     abort_bad_argument("rowdata", "have one row per matrix row", not = paste(nrow(rowdata), "rows"))
   }
+  # as_tibble() first: `[` with a character vector on a data.table would join, not select
+  keys <- tibble::as_tibble(rowdata)[config$hierarchy_keys()]
+  if (anyDuplicated(keys) > 0) {
+    abort_bad_argument(
+      "rowdata",
+      "have unique hierarchy keys, one row per matrix row",
+      not = paste(sum(duplicated(keys)), "duplicated rows")
+    )
+  }
   samples <- as.character(annotation[[config$sample_name]])
   if (anyDuplicated(samples) > 0 || !setequal(colnames(first), samples)) {
     abort_bad_argument("annotation", "have one row per matrix column, named by `config$sample_name`")
@@ -149,16 +132,16 @@ tidy_to_wide_config <- function(
 
 #' Build LFQData from wide matrices
 #'
-#' The inverse of [tidy_to_wide_config()]: feature x sample matrices, their row
+#' The inverse of `LFQData$data_wide()`: feature x sample matrices, their row
 #' annotation and their sample annotation back to long-format LFQData. Row `i`
 #' of every matrix belongs to row `i` of `rowdata`; matrix column names are the
 #' sample names.
 #'
 #' @param values a matrix (features in rows, samples in columns), stored under
 #'   `config$get_response()`, or a named list of such matrices with identical
-#'   dimensions and column names; list names are the value columns
+#'   dimensions, row names and column names; list names are the value columns
 #' @param rowdata data.frame with one row per matrix row and the hierarchy key
-#'   columns; the isotope label column is optional and set to `"light"` if absent
+#'   columns, which must identify each row uniquely
 #' @param annotation data.frame with one row per sample: `config$sample_name`
 #'   plus the file name and factor columns
 #' @param config AnalysisConfiguration describing the result
@@ -167,14 +150,23 @@ tidy_to_wide_config <- function(
 #' @export
 #' @family LFQData
 #' @examples
-#' dd <- prolfqua::sim_lfq_data_peptide_config()
+#' dd <- prolfqua::sim_lfq_data(level = "peptide")
 #' lfqdata <- prolfqua::LFQData$new(dd$data, dd$config)
-#' wide <- tidy_to_wide_config(lfqdata, as.matrix = TRUE)
+#' wide <- lfqdata$data_wide(as.matrix = TRUE)
 #' back <- lfqdata_from_wide(wide$data, wide$rowdata, wide$annotation, lfqdata$get_config())
 #' stopifnot(nrow(back$data_long()) == nrow(lfqdata$data_long()))
-#' @srrstatsTODO {G2.7} Long data frames and wide matrices are supported; limit: no SummarizedExperiment input adapter.
-#' @srrstatsTODO {G2.10} Most extraction uses names and [[; limit: cross-class data.frame/tibble/data.table tests are
-#'   incomplete.
+#' @srrstats {G2.7} Long tables as data.frame, tibble or data.table (`LFQData$new()`) and wide matrices
+#'   (`lfqdata_from_wide()`) are accepted; data.table input gives the same results as data.frame
+#'   (test-input-types.R). Limit: no SummarizedExperiment or QFeatures input; `lfqdata_to_summarized_experiment()`
+#'   exports to it.
+#' @srrstats {G2.10} `LFQData$new()` stores its input as a tibble, and columns are extracted by name with `[[`, so
+#'   column extraction does not depend on the input class (test-input-types.R).
+#' @srrstats {EA2.4} Multi-table input (value matrices, `rowdata`, `annotation`) is tied together by the
+#'   `AnalysisConfiguration` class, which names the index columns of each table: hierarchy keys for `rowdata`,
+#'   `sample_name` for `annotation` and the matrix columns.
+#' @srrstats {EA2.5} Each table's index columns are checked before joining: unique hierarchy keys with one `rowdata`
+#'   row per matrix row, unique sample names that equal the matrix column names, and identical row and column names
+#'   across value matrices (test-LFQData.R).
 lfqdata_from_wide <- function(values, rowdata, annotation, config, prefix = "ms") {
   if (is.matrix(values)) {
     values <- stats::setNames(list(values), config$get_response())
@@ -184,21 +176,18 @@ lfqdata_from_wide <- function(values, rowdata, annotation, config, prefix = "ms"
   samples <- as.character(annotation[[sample_name]])
 
   long <- Reduce(
-    function(acc, one) dplyr::inner_join(acc, one, by = c(".row", sample_name)),
+    function(acc, one) dplyr::inner_join(acc, one, by = c(".row", sample_name), relationship = "one-to-one"),
     Map(.wide_matrix_to_long, values, names(values), sample_name)
   )
   rowdata <- tibble::as_tibble(rowdata)
   rowdata$.row <- seq_len(nrow(rowdata))
-  long <- dplyr::inner_join(rowdata, long, by = ".row")
+  long <- dplyr::inner_join(rowdata, long, by = ".row", relationship = "one-to-many")
   long$.row <- NULL
 
   annotation <- tibble::as_tibble(annotation)
   annotation[[sample_name]] <- samples
-  # columns already taken from rowdata (e.g. the isotope label) are not joined twice
+  # columns already taken from rowdata are not joined twice
   annotation <- annotation[, c(sample_name, setdiff(colnames(annotation), colnames(long))), drop = FALSE]
-  long <- dplyr::inner_join(long, annotation, by = sample_name)
-  if (!config$isotope_label %in% colnames(long)) {
-    long[[config$isotope_label]] <- "light"
-  }
+  long <- dplyr::inner_join(long, annotation, by = sample_name, relationship = "many-to-one")
   LFQData$new(long, config, prefix = prefix)
 }

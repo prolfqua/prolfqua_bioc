@@ -2,8 +2,8 @@
 #'
 #' Convert a target false discovery rate and average power into the per-test
 #' significance level used by an ordinary two-sided t-test. Pass the result to
-#' [stats::power.t.test()], [lfq_power_t_test_proteins()], or
-#' [lfq_power_t_test_quantiles_V2()].
+#' [stats::power.t.test()], `LFQData$get_stats()$power_t_test()`, or
+#' `LFQData$get_stats()$power_t_test_quantiles()`.
 #'
 #' @param fdr one target false discovery rate, strictly between zero and one.
 #' @param pi0 one assumed proportion of truly null features, strictly between
@@ -25,7 +25,6 @@
 #'   false discovery rate with application to microarray analysis.
 #'   Bioinformatics 23:739--746. \doi{10.1093/bioinformatics/btl664}.
 #' @family stats
-#' @md
 #' @export
 #' @examples
 #' alpha <- fdr_sig_level(fdr = 0.05, pi0 = 0.9, power = 0.8)
@@ -123,7 +122,7 @@ fdr_sig_level <- function(fdr = 0.05, pi0 = 0.95, power = 0.8) {
       rate = df_prior * var_prior / 2
     )
   }
-  effects <- if (delta_se == 0) {
+  effects <- if (.is_zero(delta_se)) {
     delta_mean
   } else {
     stats::qnorm((seq_len(512L) - 0.5) / 512L, mean = delta_mean, sd = delta_se)
@@ -193,7 +192,6 @@ fdr_sig_level <- function(fdr = 0.05, pi0 = 0.95, power = 0.8) {
 #'   This function estimates the variance distribution, not effects or `pi0`.
 #' @inherit fdr_sig_level references
 #' @family stats
-#' @md
 #' @export
 #' @examples
 #' variances <- 0.01 * stats::qf((seq_len(200) - 0.5) / 200, df1 = 8, df2 = 10)

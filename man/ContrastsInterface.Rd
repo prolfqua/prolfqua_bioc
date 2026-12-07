@@ -7,20 +7,20 @@
 An R6 class generator.
 }
 \description{
-Base class for all Contrasts classes
+Defines the methods every contrast class provides. Subclasses implement \code{get_contrasts()}; the shared methods
+(\code{get_plotter()}, \code{to_wide()}, \code{get_rank()}, \code{get_ora()}, \code{filter_significant()}, \code{get_missing()}) build on it,
+so they behave the same for every modelling backend. Contrast objects are usually obtained from
+\code{\link[=build_contrast_analysis]{build_contrast_analysis()}}.
 }
 \examples{
 int <- ContrastsInterface$new()
-testthat::expect_error(int$get_contrast_sides())
-testthat::expect_error(int$get_contrasts())
-testthat::expect_error(int$get_missing())
-# get_Plotter / to_wide / get_rank / get_ora / filter_significant call get_contrasts()
+# get_plotter / to_wide / get_rank / get_ora / filter_significant call get_contrasts()
 # internally, which is not implemented on the bare interface, so they surface that error.
-testthat::expect_error(int$get_Plotter())
-testthat::expect_error(int$to_wide())
-testthat::expect_error(int$get_rank())
-testthat::expect_error(int$get_ora())
-testthat::expect_error(int$filter_significant())
+abstract <- c("get_contrast_sides", "get_contrasts", "get_missing", "get_plotter", "to_wide",
+  "get_rank", "get_ora", "filter_significant")
+for (m in abstract) {
+  stopifnot(inherits(try(int[[m]](), silent = TRUE), "try-error"))
+}
 identical(int$extra_artifacts(), list())
 int$column_description()
 }
@@ -40,6 +40,7 @@ can resolve column names without hard-coding them.}
     \item \href{#method-ContrastsInterface-get_config}{\code{ContrastsInterface$get_config()}}
     \item \href{#method-ContrastsInterface-get_contrast_sides}{\code{ContrastsInterface$get_contrast_sides()}}
     \item \href{#method-ContrastsInterface-get_contrasts}{\code{ContrastsInterface$get_contrasts()}}
+    \item \href{#method-ContrastsInterface-get_plotter}{\code{ContrastsInterface$get_plotter()}}
     \item \href{#method-ContrastsInterface-get_Plotter}{\code{ContrastsInterface$get_Plotter()}}
     \item \href{#method-ContrastsInterface-to_wide}{\code{ContrastsInterface$to_wide()}}
     \item \href{#method-ContrastsInterface-get_missing}{\code{ContrastsInterface$get_missing()}}
@@ -97,13 +98,13 @@ LM-flavoured default on demand if a subclass has not set one.
 }
 
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-ContrastsInterface-get_Plotter"></a>}}
-\if{latex}{\out{\hypertarget{method-ContrastsInterface-get_Plotter}{}}}
-\subsection{\code{ContrastsInterface$get_Plotter()}}{
+\if{html}{\out{<a id="method-ContrastsInterface-get_plotter"></a>}}
+\if{latex}{\out{\hypertarget{method-ContrastsInterface-get_plotter}{}}}
+\subsection{\code{ContrastsInterface$get_plotter()}}{
   return \code{\link{ContrastsPlotter}} for the contrast results
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{ContrastsInterface$get_Plotter(fc_threshold = 1, fdr_threshold = 0.1)}
+    \preformatted{ContrastsInterface$get_plotter(fc_threshold = 1, fdr_threshold = 0.1)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -120,6 +121,25 @@ LM-flavoured default on demand if a subclass has not set one.
 }
 
 \if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-ContrastsInterface-get_Plotter"></a>}}
+\if{latex}{\out{\hypertarget{method-ContrastsInterface-get_Plotter}{}}}
+\subsection{\code{ContrastsInterface$get_Plotter()}}{
+  deprecated, use \code{get_plotter()}
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{ContrastsInterface$get_Plotter(...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{...}}{arguments of \code{get_plotter()}, whose defaults differ between contrast classes}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-ContrastsInterface-to_wide"></a>}}
 \if{latex}{\out{\hypertarget{method-ContrastsInterface-to_wide}{}}}
 \subsection{\code{ContrastsInterface$to_wide()}}{
@@ -132,7 +152,7 @@ LM-flavoured default on demand if a subclass has not set one.
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{columns}}{value columns to spread next to \code{diff}}
+      \item{\code{columns}}{value columns to spread next to \code{estimate}}
     }
     \if{html}{\out{</div>}}
   }
@@ -145,7 +165,7 @@ LM-flavoured default on demand if a subclass has not set one.
 \if{html}{\out{<a id="method-ContrastsInterface-get_missing"></a>}}
 \if{latex}{\out{\hypertarget{method-ContrastsInterface-get_missing}{}}}
 \subsection{\code{ContrastsInterface$get_missing()}}{
-  get protein × contrast pairs that could not be estimated.
+  get protein x contrast pairs that could not be estimated.
 Returns a data.frame with hierarchy columns and contrast, or 0 rows.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
@@ -178,7 +198,7 @@ pick from the config}
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
-    data.frame with subject id, contrast, and score columns.
+    data.frame with feature id, contrast, and score columns.
   }
 }
 
@@ -186,7 +206,7 @@ pick from the config}
 \if{html}{\out{<a id="method-ContrastsInterface-get_ora"></a>}}
 \if{latex}{\out{\hypertarget{method-ContrastsInterface-get_ora}{}}}
 \subsection{\code{ContrastsInterface$get_ora()}}{
-  get ORA input table — features passing the FDR and absolute
+  get ORA input table - features passing the FDR and absolute
 effect-size threshold in the requested direction.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
@@ -241,20 +261,20 @@ is one-sided (\code{effect > diff_threshold}).
 \if{html}{\out{<a id="method-ContrastsInterface-contrast_summary_table"></a>}}
 \if{latex}{\out{\hypertarget{method-ContrastsInterface-contrast_summary_table}{}}}
 \subsection{\code{ContrastsInterface$contrast_summary_table()}}{
-  Per-subject summary table for downstream report grobs. Returns a
+  Per-feature summary table for downstream report grobs. Returns a
 small data.frame with canonical column names
 \code{contrast}, \code{effect}, \code{score}, \code{fdr}
 regardless of backend.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{ContrastsInterface$contrast_summary_table(rounded = TRUE)}
+    \preformatted{ContrastsInterface$contrast_summary_table(rounded = TRUE, digits = 3)}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{rounded}}{if TRUE round numeric columns to 3 significant
-digits (matches the prolfquapp report convention)}
+      \item{\code{rounded}}{if TRUE round numeric columns to \code{digits} significant digits}
+      \item{\code{digits}}{significant digits when \code{rounded} (default 3, the prolfquapp report convention)}
     }
     \if{html}{\out{</div>}}
   }

@@ -4,14 +4,12 @@
 #'
 #' compute stdv, mean and CV per peptide or protein and condition.
 #'
-#' @export
 #' @family LFQData
-#' @md
 #' @examples
 #'
 #' # study variance of not normalized data
 #' #source("c:/Users/wewol/prog/prolfqua/R/LFQData.R")
-#' runallfuncs <- function(x){
+#' runallfuncs <- function(x, power = TRUE){
 #'
 #'   stopifnot("data.frame" %in% class(x$stats()))
 #'   stopifnot("data.frame" %in% class(x$stats_wide()))
@@ -23,20 +21,19 @@
 #'   stopifnot("ggplot" %in% class(x$violin()))
 #'   stopifnot("ggplot" %in% class(x$violin_median()))
 #'   stopifnot("ggplot" %in% class(x$stdv_vs_mean(size = 400)))
-#'   if(!x$lfq$is_transformed()){
-#'     stopifnot(is.null(x$power_t_test()))
-#'     stopifnot(is.null(x$power_t_test_quantiles()))
-#'     stopifnot(is.null(x$power_fdr_pilot(delta_mean = 0.1)))
-#'   } else {
+#'   # the power methods need transformed data with replicates and raise an error otherwise
+#'   if (power && x$lfq$is_transformed()) {
 #'     stopifnot(is.list(x$power_fdr_pilot(delta_mean = 0.1, max_n = 20)))
 #'   }
 #' }
-#' bb <- prolfqua::sim_lfq_data_peptide_config()
+#' bb <- prolfqua::sim_lfq_data(level = "peptide")
 #'
 #'
 #'
 #' lfqdata <- LFQData$new(bb$data, bb$config)
-#' lfqstats <- lfqdata$get_Stats()
+#' # treated as raw intensities, the statistics include the CV
+#' lfqdata$is_transformed(FALSE)
+#' lfqstats <- lfqdata$get_stats()
 #' stopifnot(ncol(lfqstats$stats_wide()) == 30)
 #' lfqstats$violin()
 #' runallfuncs(lfqstats)
@@ -47,7 +44,7 @@
 #'
 #' lfqdata <- LFQData$new(bb$data, bb$config)
 #' lfqdata$is_transformed(TRUE)
-#' lfqstats <- lfqdata$get_Stats()
+#' lfqstats <- lfqdata$get_stats()
 #' stopifnot(ncol(lfqstats$stats_wide()) == 26)
 #' runallfuncs(lfqstats)
 #'
@@ -55,25 +52,25 @@
 #'
 #'
 #' # estimates statistics for all samples
-#' lfqstats <- lfqdata$get_Stats(stats = "all")
+#' lfqstats <- lfqdata$get_stats(stats = "all")
 #' stopifnot(ncol(lfqstats$stats_wide()) == 8)
 #' runallfuncs(lfqstats)
-#' lfqstats <- lfqdata$get_Stats(stats = "interaction")
+#' lfqstats <- lfqdata$get_stats(stats = "interaction")
 #' stopifnot(ncol(lfqstats$stats_wide()) == 20)
 #' runallfuncs(lfqstats)
 #'
 #' # Group size 1
-#' bb <- prolfqua::sim_lfq_data_peptide_config(N=1)
+#' bb <- prolfqua::sim_lfq_data(level = "peptide", n_per_group = 1)
 #' lfq1 <- LFQData$new(bb$data, bb$config)
-#' table_factors_size(lfq1$data_long(), lfq1$file_name(),
-#'   lfq1$sample_name(), lfq1$factor_keys(), lfq1$relevant_factor_keys())
+#' lfq1$factors()
 #' lfqdata <- LFQData$new(bb$data, bb$config)
-#' lfqstats <- lfqdata$get_Stats()
+#' lfqstats <- lfqdata$get_stats()
 #'
 #' # stopifnot(ncol(lfqstats$stats_wide()) == 30)
 #' lfqstats$violin()
-#' runallfuncs(lfqstats)
+#' runallfuncs(lfqstats, power = FALSE)
 #' @return An R6 class generator.
+#' @keywords internal
 
 LFQDataStats <- R6::R6Class(
   "LFQDataStats",
@@ -86,7 +83,7 @@ LFQDataStats <- R6::R6Class(
     statsdf = NULL,
     #' @description
     #' create analyse variances and CV
-    #' @param lfqdata LFQData object
+    #' @param lfqdata [LFQData] object with the data and its configuration
     #' @param stats if `interaction`, compute within-group stats; if `all`,
     #'   compute overall CV; if `pooled`, use pooled variance with grouping
     #'   information
@@ -99,7 +96,7 @@ LFQDataStats <- R6::R6Class(
         "CV"
       }
 
-      tb <- table_factors_size(
+      tb <- .table_factors_size(
         lfqdata$data_long(),
         lfqdata$file_name(),
         lfqdata$sample_name(),
@@ -115,13 +112,13 @@ LFQDataStats <- R6::R6Class(
       }
 
       if (stats == "interaction") {
-        self$statsdf <- prolfqua::summarize_stats(self$lfq)
+        self$statsdf <- .summarize_stats(self$lfq)
       } else if (stats == "all") {
-        self$statsdf <- prolfqua::summarize_stats(self$lfq, factor_key = NULL)
+        self$statsdf <- .summarize_stats(self$lfq, factor_key = NULL)
       } else if (stats == "everything") {
         self$statsdf <- bind_rows(
-          prolfqua::summarize_stats(self$lfq),
-          prolfqua::summarize_stats(self$lfq, factor_key = NULL)
+          .summarize_stats(self$lfq),
+          .summarize_stats(self$lfq, factor_key = NULL)
         )
       }
     },
@@ -137,32 +134,32 @@ LFQDataStats <- R6::R6Class(
     stats_wide = function() {
       res <- tidyr::pivot_wider(
         self$statsdf,
-        id_cols = self$lfq$hierarchy_keys(),
-        names_from = self$lfq$relevant_factor_keys(),
+        id_cols = dplyr::all_of(self$lfq$hierarchy_keys()),
+        names_from = dplyr::all_of(self$lfq$relevant_factor_keys()),
         values_from = dplyr::any_of(
           c("nrReplicates", "nrMeasured", "sd", "var", "meanAbundance", "medianAbundance", "CV")
         )
       )
-      return(res)
+      res
     },
     #' @description
     #' Determine CV or sd for the quantiles
     #' @param probs for which quantile to determine CV or sd
     stats_quantiles = function(probs = c(0.1, 0.25, 0.5, 0.75, 0.9)) {
-      res <- prolfqua::summarize_stats_quantiles(
+      res <- .summarize_stats_quantiles(
         self$stats(),
         self$lfq$relevant_factor_keys(),
         stats = self$stat,
         probs = probs
       )
-      return(res)
+      res
     },
     #' @description
     #' plots density or ecdf
     #' @param ggstat either density or ecdf
     #' @return ggplot
     density = function(ggstat = c("density", "ecdf")) {
-      prolfqua::plot_stat_density(
+      .plot_stat_density(
         self$stats(),
         self$lfq$factor_keys()[1],
         stat = self$stat,
@@ -174,7 +171,7 @@ LFQDataStats <- R6::R6Class(
     #' @param ggstat either density of ecdf
     #' @return ggplot
     density_median = function(ggstat = c("density", "ecdf")) {
-      prolfqua::plot_stat_density_median(
+      .plot_stat_density_median(
         self$stats(),
         self$lfq$factor_keys()[1],
         stat = self$stat,
@@ -186,7 +183,7 @@ LFQDataStats <- R6::R6Class(
     #' @param ggstat either density of ecdf
     #' @return ggplot
     violin = function() {
-      prolfqua::plot_stat_violin(self$stats(), self$lfq$relevant_factor_keys(), stat = self$stat)
+      .plot_stat_violin(self$stats(), self$lfq$relevant_factor_keys(), stat = self$stat)
     },
     #' @description
     #' plot violinplot of CV or sd for the 50% of low intensity data and 50% of high intensity data
@@ -194,7 +191,7 @@ LFQDataStats <- R6::R6Class(
     #' @return ggplot
     #'
     violin_median = function() {
-      prolfqua::plot_stat_violin_median(self$stats(), self$lfq$factor_keys()[1], stat = self$stat)
+      .plot_stat_violin_median(self$stats(), self$lfq$factor_keys()[1], stat = self$stat)
     },
     #' @description
     #' plot sd vs mean
@@ -202,14 +199,15 @@ LFQDataStats <- R6::R6Class(
     #' @return ggplot
     #'
     stdv_vs_mean = function(size = 200) {
-      prolfqua::plot_stdv_vs_mean(self$stats(), self$lfq$relevant_factor_keys(), size = size)
+      .plot_stdv_vs_mean(self$stats(), self$lfq$relevant_factor_keys(), size = size)
     },
     #' @description
     #' compute sample size for entire dataset
-    #' @param probs quantiles of sd for which sample size should be computed
-    #' @param delta effect size
-    #' @param power power of test
-    #' @param sig.level significance level.
+    #' @param probs numeric vector of probabilities in \[0, 1\]: the quantiles of the sd for which sample sizes are
+    #'   computed
+    #' @param delta numeric vector of positive effect sizes (differences on the response scale)
+    #' @param power one number in (0, 1), the power of the test
+    #' @param sig.level one number in (0, 1), the significance level
     power_t_test_quantiles = function(
       probs = c(0.1, 0.25, 0.5, 0.75, 0.9),
       delta = c(0.59, 1, 2),
@@ -217,43 +215,44 @@ LFQDataStats <- R6::R6Class(
       sig.level = 0.05
     ) {
       if (!self$lfq$is_transformed()) {
-        warning("power_t_test_quantiles requires transformed data; aborting.")
-        return()
+        abort_bad_argument(
+          "lfqdata",
+          "be transformed, e.g. with `transform_lfqdata()`, before `power_t_test_quantiles()`"
+        )
       }
       res <- self$stats_quantiles(probs)
-      res <- lfq_power_t_test_quantiles_V2(res$long, delta = delta, power = power, sig.level = sig.level)
-      return(res)
+      res <- .lfq_power_t_test_quantiles(res$long, delta = delta, power = power, sig.level = sig.level)
+      res
     },
     #' @description
     #' compute sample for each protein
-    #' @param delta effect size
-    #' @param power power of test
-    #' @param sig.level significance level.
+    #' @param delta numeric vector of positive effect sizes (differences on the response scale)
+    #' @param power one number in (0, 1), the power of the test
+    #' @param sig.level one number in (0, 1), the significance level
     power_t_test = function(
       delta = c(0.59, 1, 2),
       power = 0.8,
       sig.level = 0.05
     ) {
       if (!self$lfq$is_transformed()) {
-        warning("power_t_test requires transformed data; aborting.")
-        return()
+        abort_bad_argument("lfqdata", "be transformed, e.g. with `transform_lfqdata()`, before `power_t_test()`")
       }
 
-      res <- prolfqua::lfq_power_t_test_proteins(
+      res <- .lfq_power_t_test_proteins(
         self$stats(),
         delta = delta,
         power = power,
         sig.level = sig.level,
         min.n = 1.5
       )
-      return(res)
+      res
     },
     #' @description
     #' Plan balanced two-group sample size from pooled within-group pilot
     #' variances; see [power_fdr_prior_n()] for assumptions and returned values.
     #' Grouping and feature identities follow the current LFQData configuration,
     #' regardless of the `stats` mode used to construct this decorator.
-    #' Untransformed data emit a warning and return `NULL`.
+    #' Untransformed data raise an error.
     #' @param delta_mean planned mean difference among non-null features, on the transformed response scale
     #' @param delta_se standard deviation of true non-null differences, not an estimated mean's standard error
     #' @param fdr target false discovery rate
@@ -263,10 +262,12 @@ LFQDataStats <- R6::R6Class(
     #' @return The list returned by [power_fdr_prior_n()].
     power_fdr_pilot = function(delta_mean, delta_se = 0, fdr = 0.05, power = 0.8, pi0 = 0.95, max_n = 100) {
       if (!self$lfq$is_transformed()) {
-        warning("power_fdr_pilot requires transformed data; aborting.")
-        return(NULL)
+        abort_bad_argument(
+          "lfqdata",
+          "be transformed, e.g. with `transform_lfqdata()`, before `power_fdr_pilot()`"
+        )
       }
-      pooled <- poolvar(summarize_stats(self$lfq), self$lfq$get_config())
+      pooled <- .poolvar(.summarize_stats(self$lfq), self$lfq$get_config())
       if (!any(is.finite(pooled$df) & pooled$df > 0)) {
         abort_bad_argument("lfqdata", "have within-group replication; power_fdr_pilot needs replicates")
       }

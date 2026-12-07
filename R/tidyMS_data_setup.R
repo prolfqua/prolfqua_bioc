@@ -17,10 +17,11 @@
 #' @noRd
 .setup_hierarchy_columns <- function(data, configuration) {
   for (i in seq_along(configuration$hierarchy)) {
+    .inform_united(configuration$hierarchy_keys()[i], configuration$hierarchy[[i]], configuration$sep)
     data <- tidyr::unite(
       data,
-      !!sym(configuration$hierarchy_keys()[i]),
-      configuration$hierarchy[[i]],
+      !!configuration$hierarchy_keys()[i],
+      dplyr::all_of(configuration$hierarchy[[i]]),
       remove = FALSE,
       sep = configuration$sep
     )
@@ -38,39 +39,83 @@
 #' @param data long-format measurement data frame
 #' @param configuration AnalysisConfiguration defining the column roles
 #' @noRd
-#' @srrstats {G2.4c} Configured factor columns are explicitly converted with as.character.
-#' @srrstats {G2.4e} Factor labels are explicitly converted with as.character instead of using integer codes.
-#' @srrstats {G2.5} Setup documents and enforces character labels for both ordered and unordered predictor factors.
+#' @srrstats {G2.4c} Configured factor source columns that are not factors (numeric, logical) are explicitly
+#'   converted with as.character().
+#' @srrstats {G2.4d} Factor source columns stay factors: `factor(ordered = FALSE)` and `droplevels()` keep the supplied
+#'   level order, which sets the reference level of the design (test-input-types.R).
+#' @srrstats {G2.4e} Factor labels are used, never integer codes: factors keep their labels and other columns are
+#'   converted with as.character().
+#' @srrstats {G2.5} Setup documents that predictor factors are unordered: an ordered factor becomes unordered, with a
+#'   message, keeping its level order.
 .setup_factor_columns <- function(data, configuration) {
   if (length(configuration$factors) == 0) {
-    abort_invalid_config(
-      paste0(
-        "No factors (explanatory variables) specified in the AnalysisConfiguration.\n",
-        "Please use config$factors[\"Condition\"] = \"columnName\".\n",
-        "where Condition is the new name of the variable and\n",
-        "columnName is the name of the column containing the variable."
+    abort_invalid_config(c(
+      "The AnalysisConfiguration specifies no factors (explanatory variables).",
+      i = paste0(
+        "Set them with `config$factors[\"Condition\"] <- \"columnName\"`, where `Condition` names the variable ",
+        "and `columnName` is the data column holding it."
       )
-    )
+    ))
   }
 
   for (i in seq_along(configuration$factors)) {
     if (length(configuration$factors[[i]]) > 1) {
+      .inform_united(configuration$factor_keys()[i], configuration$factors[[i]], configuration$sep)
       data <- tidyr::unite(
         data,
-        !!sym(configuration$factor_keys()[i]),
-        configuration$factors[[i]],
+        !!configuration$factor_keys()[i],
+        dplyr::all_of(configuration$factors[[i]]),
         remove = FALSE,
         sep = configuration$sep
       )
     } else {
       newname <- configuration$factor_keys()[i]
-      data <- dplyr::mutate(
-        data,
-        !!newname := as.character(!!sym(configuration$factors[[i]]))
-      )
+      source <- data[[configuration$factors[[i]]]]
+      if (is.factor(source)) {
+        # the level order sets the reference level of the design; unused levels would give empty design columns
+        labels <- droplevels(factor(source, ordered = FALSE))
+        if (is.ordered(source) || nlevels(labels) < nlevels(source)) {
+          inform_prolfqua(
+            "Factor `",
+            newname,
+            "`: ",
+            class(source)[1],
+            " column `",
+            configuration$factors[[i]],
+            "` kept as an unordered factor with levels ",
+            toString(levels(labels)),
+            "."
+          )
+        }
+      } else {
+        if (!is.character(source)) {
+          inform_prolfqua(
+            "Factor `",
+            newname,
+            "`: ",
+            class(source)[1],
+            " column `",
+            configuration$factors[[i]],
+            "` converted to character labels."
+          )
+        }
+        labels <- as.character(source)
+      }
+      data <- dplyr::mutate(data, !!newname := labels)
     }
   }
   data
+}
+
+#' Announce that several source columns are united into one key column
+#' @param key resulting key column
+#' @param sources configured source columns
+#' @param sep separator
+#' @noRd
+.inform_united <- function(key, sources, sep) {
+  if (length(sources) > 1L) {
+    inform_prolfqua("`", key, "`: columns ", toString(paste0("`", sources, "`")), " united with separator '", sep, "'.")
+  }
 }
 
 #' Create sample names from file names when absent
@@ -104,20 +149,13 @@
   data
 }
 
-#' isotopeLabel and qValue are optional and only reported. A missing nr_children
+#' qValue is optional and only reported. A missing nr_children
 #'
 #' warns: the default of 1 changes the fitting weights of aggregated data.
 #' @param data long-format measurement data frame
 #' @param configuration AnalysisConfiguration defining the column roles
 #' @noRd
 .add_setup_default_columns <- function(data, configuration) {
-  data <- .add_setup_default_column(
-    data,
-    configuration$isotope_label,
-    "light",
-    "no isotopeLabel column specified in the data, adding column isotopeLabel automatically and setting to 'light'.",
-    inform_prolfqua
-  )
   data <- .add_setup_default_column(
     data,
     configuration$ident_q_value,
@@ -141,13 +179,12 @@
 .setup_duplicate_counts <- function(data, configuration) {
   data |>
     group_by(
-      !!!syms(c(
+      across(all_of(c(
         configuration$file_name,
-        configuration$hierarchy_keys(),
-        configuration$isotope_label
-      ))
+        configuration$hierarchy_keys()
+      )))
     ) |>
-    summarize(n = n())
+    summarize(n = n(), .groups = "drop")
 }
 
 #' Describe duplicate measurements and their offending keys
@@ -156,7 +193,7 @@
 #' @noRd
 .setup_duplicate_message <- function(offending, configuration) {
   paste0(
-    "setup_analysis: there is more than ONE observation for ",
+    "setup_analysis: there is more than one observation for ",
     nrow(offending),
     " ",
     toString(configuration$hierarchy_keys()),
@@ -174,7 +211,7 @@
 }
 
 #' Reject duplicate measurements or return their diagnostic counts
-#' @param counts counts of measurements per subject and sample
+#' @param counts counts of measurements per feature and sample
 #' @param configuration AnalysisConfiguration defining the column roles
 #' @param debug return diagnostic duplicate counts instead of aborting
 #' @noRd
@@ -199,15 +236,30 @@
 #'
 #' Extracts columns relevant for a configuration from a data frame
 #' and create new columns e.g. sampleName column etc.
-#' @details Configured factor source columns are converted to character
-#'   categorical labels, including numeric and ordered factors. Ordered levels
-#'   and their ordering are not retained. Names of \code{configuration$factors}
-#'   become the output predictor column names. Configured hierarchy columns are
-#'   combined into identifiers. Unconfigured columns and their attributes are
-#'   discarded; the returned table retains only configured analysis columns.
-#'   A missing sample name is derived from the file name. Missing isotope labels,
-#'   identification q-values and child counts receive the documented setup
-#'   defaults; adding child counts of one emits a warning.
+#' @details `setup_analysis()` is optional: `LFQData$new(setup = FALSE)`, the
+#'   default, applies none of the steps below. Each step that changes the data
+#'   says so with a message (class `prolfqua_message`) or warning:
+#'   \itemize{
+#'   \item several configured hierarchy or factor source columns are united into
+#'     one key column (separator `configuration$sep`); avoid by configuring one
+#'     column per key;
+#'   \item factor source columns of class factor stay factors, so their level
+#'     order sets the reference level of the design; an ordered factor becomes
+#'     unordered and unused levels are dropped (both announced); numeric or
+#'     logical source columns are converted to character labels (announced),
+#'     whose reference level is the first sorted label; avoid by supplying
+#'     character or unordered factor columns;
+#'     names of \code{configuration$factors} become the predictor column names;
+#'   \item a missing sample name is derived from the file name; avoid by
+#'     supplying the sample name column;
+#'   \item missing identification q-values and child counts
+#'     receive default values (child counts of one with a warning); avoid by
+#'     supplying these columns;
+#'   \item unconfigured columns and their attributes are dropped; the returned
+#'     table keeps only configured analysis columns;
+#'   \item feature and sample combinations absent from the input are added as
+#'     rows with NA response, so every feature has a row in every sample.
+#'   }
 #' @param data a data.frame with the configured source hierarchy, factor,
 #'   file-name and numeric response columns
 #' @param configuration AnalysisConfiguration
@@ -223,11 +275,9 @@
 #' @examples
 #'
 #' # Example with a normValue column (e.g., creatinine)
+#' data <- sim_lfq_data(level = "peptide", n_proteins = 10, with_missing = FALSE)$data
+#' data$sampleName <- NULL
 #' set.seed(1234)
-#' data <- sim_lfq_data(Nprot = 10, PEPTIDE = TRUE, N = 4)
-#' data$nr_children <- 1
-#' data$isotopeLabel <- "light"
-#' data$qValue <- 0
 #'
 #' # Add creatinine values per sample (not per protein/peptide)
 #' sample_creatinine <- data |> dplyr::select(sample) |> dplyr::distinct() |>
@@ -236,27 +286,27 @@
 #'
 #' config <- AnalysisConfiguration$new()
 #' config$file_name = "sample"
-#' config$factors["group_"] = "group"
-#' config$hierarchy[["protein_Id"]] = c("proteinID", "idtype2")
-#' config$hierarchy[["peptide_Id"]] = "peptideID"
+#' config$factors["group_"] = "group_"
+#' config$hierarchy[["protein_Id"]] = "protein_Id"
+#' config$hierarchy[["peptide_Id"]] = "peptide_Id"
 #' config$set_response("abundance")
 #' config$norm_value = "creatinine"
 #'
 #' adata <- setup_analysis(data, config)
 #'
-#' @srrstatsTODO {G2.4} Setup explicitly converts categorical predictors; specialized input conversion is not fully
-#'   audited.
-#' @srrstatsTODO {G2.4d} Design matrices factor categorical labels as documented; limit: setup discards supplied level
-#'   order.
-#' @srrstatsTODO {G2.9} Setup reports inserted defaults; limit: coercion and removal of unconfigured columns have no
-#'   diagnostics.
-#' @srrstats {RE1.2} Setup help documents categorical predictors, numeric coercion and loss of ordered-factor
-#'   semantics.
+#' @srrstats {G2.9} Setup announces conversion of factor columns to character, united key columns, inserted default
+#'   columns and dropped unconfigured columns; `LFQData$new()` announces dropped response attributes.
+#' @srrstats {RE1.2} Setup help documents categorical predictors, numeric coercion, kept level order and the
+#'   conversion of ordered factors to unordered ones.
 #' @srrstats {RE1.3a} Setup help states retained columns, discarded attributes, categorical conversion and inserted
 #'   defaults.
-#' @srrstatsTODO {RE2.0} Setup documents automatic conversions/defaults; those operations lack individual controls.
+#' @srrstats {RE2.0} Every setup transformation is documented in Details, announced by a message or warning when
+#'   it changes the data, and avoidable: setup is opt-in (`LFQData$new(setup = FALSE)` is the default), and each step
+#'   is skipped when the input already has the configured form (test-setup-messages.R).
 setup_analysis <- function(data, configuration, debug = FALSE) {
   .assert_response_data(data, configuration)
+  .assert_flag(debug)
+  data <- .drop_response_attributes(data, configuration$get_response())
   .validate_setup_file_name(data, configuration)
   required <- unique(c(unlist(configuration$hierarchy), unlist(configuration$factors)))
   missing <- setdiff(required, names(data))
@@ -270,7 +320,11 @@ setup_analysis <- function(data, configuration, debug = FALSE) {
   data <- data |>
     dplyr::select(-dplyr::all_of(dplyr::setdiff(unlist(configuration$factors), configuration$factor_keys())))
   data <- .add_setup_default_columns(data, configuration)
-  data <- data |> dplyr::select(c(configuration$id_vars(), configuration$value_vars()))
+  dropped <- setdiff(names(data), c(configuration$id_vars(), configuration$value_vars()))
+  if (length(dropped) > 0L) {
+    inform_prolfqua("setup_analysis: dropped ", length(dropped), " unconfigured columns: ", toString(dropped), ".")
+  }
+  data <- data |> dplyr::select(dplyr::all_of(c(configuration$id_vars(), configuration$value_vars())))
 
   duplicate_counts <- .setup_duplicate_counts(data, configuration)
   duplicate_result <- .handle_setup_duplicates(
@@ -281,68 +335,40 @@ setup_analysis <- function(data, configuration, debug = FALSE) {
   if (!is.null(duplicate_result)) {
     return(duplicate_result)
   }
+  n_input <- nrow(data)
   data <- .complete_cases_impl(
     data,
     configuration$file_name,
     configuration$sample_name,
     configuration$factor_keys(),
-    configuration$isotope_label,
     configuration$hierarchy_keys()
   )
-  return(data)
+  if (nrow(data) > n_input) {
+    inform_prolfqua(
+      "setup_analysis: added ",
+      nrow(data) - n_input,
+      " rows with NA response for feature and sample combinations absent from the input."
+    )
+  }
+  data
 }
 
-#' Separates hierarchy columns into starting columns
-#'
-#'
-#' @export
-#' @param data data.frame
-#' @param config AnalysisConfiguration
-#' @family configuration
-#' @keywords internal
-#' @examples
-#'
-#'
-#' bb <- sim_lfq_data_protein_config()
-#' dt <- separate_hierarchy(bb$data, bb$config)
-#' base::setdiff(colnames(dt) ,colnames(bb$data))
-#' stopifnot(ncol(dt) >= ncol(bb$data))
-#'
-separate_hierarchy <- function(data, config) {
-  for (hkey in config$hierarchy_keys_depth()) {
-    if (length(config$hierarchy[[hkey]]) == 1 && hkey == config$hierarchy[[hkey]]) {} else {
-      data <- data |>
-        tidyr::separate_wider_delim(
-          dplyr::all_of(hkey),
-          delim = config$sep,
-          names = config$hierarchy[[hkey]],
-          too_few = "align_start",
-          too_many = "drop",
-          cols_remove = FALSE
-        ) |>
-        dplyr::relocate(dplyr::all_of(hkey), .before = dplyr::all_of(config$hierarchy[[hkey]][1]))
-    }
-  }
-  return(data)
-}
 
 #' Internal implementation for complete_cases (used by setup_analysis before LFQData exists)
 #' @param pdata long-format measurement table
 #' @param file_name column identifying the input measurement files
 #' @param sample_name column identifying samples
 #' @param factor_keys configured explanatory-variable columns
-#' @param isotope_label column identifying isotope labels
 #' @param hierarchy_keys hierarchy identifier columns
 #' @noRd
-.complete_cases_impl <- function(pdata, file_name, sample_name, factor_keys, isotope_label, hierarchy_keys) {
+.complete_cases_impl <- function(pdata, file_name, sample_name, factor_keys, hierarchy_keys) {
   fkeys <- unique(c(file_name, sample_name, factor_keys))
-  hkeys <- c(isotope_label, hierarchy_keys)
   res <- tidyr::complete(
     pdata,
     tidyr::nesting(!!!syms(fkeys)),
-    tidyr::nesting(!!!syms(hkeys))
+    tidyr::nesting(!!!syms(hierarchy_keys))
   )
-  return(res)
+  res
 }
 
 #' Complete cases
@@ -350,24 +376,16 @@ separate_hierarchy <- function(data, config) {
 #' The tidy table does not need to contain missing data.
 #' This function re-establishes the missing observations in a sample.
 #'
-#' @export
-#' @param lfqdata LFQData object
-#' @keywords internal
-#' @family configuration
-#' @examples
-#'
-#' bb <- sim_lfq_data_protein_config()
-#' lfq <- LFQData$new(bb$data, bb$config)
-#' xx <- complete_cases(lfq)
-#' stopifnot(nrow(bb$data) <= nrow(xx))
-#'
-complete_cases <- function(lfqdata) {
+#' @param lfqdata [LFQData] object with the data and its configuration
+#' @return a tibble of the long-format data with one row for every combination of sample and hierarchy element;
+#'   added rows have `NA` intensities
+#' @noRd
+.complete_cases <- function(lfqdata) {
   .complete_cases_impl(
     lfqdata$data_long(),
     lfqdata$file_name(),
     lfqdata$sample_name(),
     lfqdata$factor_keys(),
-    lfqdata$isotope_label(),
     lfqdata$hierarchy_keys()
   )
 }
@@ -376,19 +394,13 @@ complete_cases <- function(lfqdata) {
 #' Sample subset of proteins/peptides/precursors
 #' @param size size of sample
 #' @param pdata tidy table
-#' @param hierarchy_keys_depth character vector — hierarchy columns at current depth
-#' @export
-#' @keywords internal
-#' @family configuration
-#'
-#' @examples
-#' bb <- sim_lfq_data_peptide_config(Nprot = 5)
-#' subset <- sample_subset(2, bb$data, bb$config$hierarchy_keys_depth())
-#' length(unique(subset[[bb$config$hierarchy_keys_depth()[1]]]))
-sample_subset <- function(size, pdata, hierarchy_keys_depth) {
-  hkdf <- pdata |> select(all_of(hierarchy_keys_depth)) |> distinct() |> sample_n(size = size)
-  sdata <- inner_join(hkdf, pdata, by = hierarchy_keys_depth)
-  return(sdata)
+#' @param hierarchy_keys_depth character vector - hierarchy columns at current depth
+#' @return a tibble with all rows of `pdata` for `size` randomly drawn hierarchy elements
+#' @noRd
+.sample_subset <- function(size, pdata, hierarchy_keys_depth) {
+  hkdf <- pdata |> select(all_of(hierarchy_keys_depth)) |> distinct() |> dplyr::slice_sample(n = size)
+  sdata <- inner_join(hkdf, pdata, by = hierarchy_keys_depth, relationship = "one-to-many")
+  sdata
 }
 
 #' Count the children of each parent in the hierarchy
@@ -400,11 +412,10 @@ sample_subset <- function(size, pdata, hierarchy_keys_depth) {
 #' @param level_b child key columns
 #' @param name name of the count column
 #' @return data.frame of the `level_a` keys and the count column
-#' @keywords internal
-#' @family preprocessing
 #' @examples
-#' istar <- prolfqua::sim_lfq_data_peptide_config()
+#' istar <- prolfqua::sim_lfq_data(level = "peptide")
 #' head(prolfqua:::nr_B_in_A(istar$data, "protein_Id", "peptide_Id"))
+#' @noRd
 nr_B_in_A <- function(
   pdata,
   level_a,
@@ -420,7 +431,7 @@ nr_B_in_A <- function(
 #'
 #' Keeps the rows of the `parent` entries (e.g. proteins) with at least
 #' `threshold` distinct `child` entries (e.g. peptides), counted by
-#' [nr_B_in_A()], and adds that count. By default it counts the second
+#' `nr_B_in_A()`, and adds that count. By default it counts the second
 #' hierarchy level within the first, independent of `hierarchy_depth`. The
 #' package dataset `data_ionstar` calls it as `(pdata, config)` from its
 #' `filtered()` method.
@@ -430,14 +441,13 @@ nr_B_in_A <- function(
 #' @param child child key column, default the second hierarchy key
 #' @param threshold minimum number of children, default `config$min_peptides_protein`
 #' @return list with the filtered `data` and the `name` of the count column
-#' @keywords internal
-#' @family preprocessing
 #' @examples
-#' istar <- prolfqua::sim_lfq_data_peptide_config()
+#' istar <- prolfqua::sim_lfq_data(level = "peptide")
 #' filtered <- prolfqua:::filter_proteins_by_peptide_count(
 #'   istar$data, istar$config, parent = "protein_Id", child = "peptide_Id", threshold = 2
 #' )
 #' stopifnot(all(filtered$data[[filtered$name]] >= 2))
+#' @noRd
 filter_proteins_by_peptide_count <- function(
   pdata,
   config,
@@ -454,6 +464,6 @@ filter_proteins_by_peptide_count <- function(
   }
   counts <- nr_B_in_A(pdata, parent, child)
   name <- setdiff(names(counts), parent)
-  data <- dplyr::inner_join(pdata, counts, by = parent)
-  list(data = dplyr::filter(data, .data[[name]] >= threshold), name = name)
+  data <- dplyr::inner_join(pdata, counts, by = parent, relationship = "many-to-one")
+  list(data = dplyr::filter(data, .data[[name]] >= .env$threshold), name = name)
 }

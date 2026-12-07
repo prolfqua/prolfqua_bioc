@@ -16,37 +16,23 @@ nr_children_experiment(
 \arguments{
 \item{data}{data.frame}
 
-\item{response}{character — intensity column name}
+\item{response}{character - intensity column name}
 
-\item{hierarchy_keys_depth}{character vector — hierarchy columns at current depth}
+\item{hierarchy_keys_depth}{character vector - hierarchy columns at current depth}
 
-\item{file_name}{character — file name column}
+\item{file_name}{character - file name column}
 
-\item{nr_children_col}{character — nr_children column name}
+\item{nr_children_col}{character - nr_children column name}
 
-\item{name_nr_child}{character — output column name}
+\item{name_nr_child}{character - output column name}
 }
 \value{
-The computed result.
+a tibble with one row per hierarchy element: \code{hierarchy_keys_depth} and \code{name_nr_child}, the largest
+per-sample count of observed children.
 }
 \description{
-Aggregates nr_children per sample (via nr_obs_sample), then takes the max per hierarchy unit.
-Counts experiment-wide, observed values only.
-}
-\examples{
-dd <- prolfqua::sim_lfq_data_peptide_config()
-lfq <- LFQData$new(dd$data, dd$config)
-xd <- nr_children_experiment(lfq$data_long(), lfq$response(),
-  lfq$relevant_hierarchy_keys(), lfq$file_name(), lfq$nr_children_col())
-stopifnot(min(xd$nr_child_exp) == 1)
-
-}
-\seealso{
-Other hierarchy counting:
-\code{\link{HierarchyCountsSample}},
-\code{\link[=hierarchy_counts]{hierarchy_counts()}},
-\code{\link[=nr_features_experiment]{nr_features_experiment()}},
-\code{\link[=nr_obs_sample]{nr_obs_sample()}},
-\code{\link[=summarize_hierarchy]{summarize_hierarchy()}}
+Deprecated: use \code{lfqdata$get_summariser()$summarize_hierarchy()}, whose column \code{nr_child_exp} holds the same
+counts.
 }
 \concept{hierarchy counting}
+\keyword{internal}

@@ -2,24 +2,25 @@
 % Please edit documentation in R/LFQDataPlotter.R
 \name{LFQDataPlotter}
 \alias{LFQDataPlotter}
-\title{LFQDataPlotter ----
-Create various visualization of the LFQdata}
+\title{Plot LFQData}
 \value{
 An R6 class generator.
 }
 \description{
-LFQDataPlotter ----
-Create various visualization of the LFQdata
+Plots of an \link{LFQData} object: intensity distributions, boxplots per protein, heatmaps of intensities, correlations
+and missing values, PCA, pairs plots and UpSet plots of missingness. Obtained with \code{LFQData$get_plotter()}; the
+\verb{write_*} methods write per-protein plots to PDF files.
+Create various visualization of the LFQData
 }
 \examples{
 \dontshow{if (requireNamespace("ComplexHeatmap", quietly = TRUE) && requireNamespace("circlize", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 
-istar <- sim_lfq_data_peptide_config()
+istar <- sim_lfq_data(level = "peptide")
 
 lfqdata <- LFQData$new(
  istar$data,
  istar$config)
-lfqplotter <- lfqdata$get_Plotter()
+lfqplotter <- lfqdata$get_plotter()
 
 stopifnot(methods::is(lfqplotter$heatmap(), "Heatmap"))
 stopifnot(methods::is(lfqplotter$heatmap_cor(), "Heatmap"))
@@ -27,7 +28,7 @@ stopifnot("ggplot" \%in\% class(lfqplotter$pca()))
 stopifnot("plotly" \%in\%  class(lfqplotter$pca_plotly()))
 tmp <- lfqplotter$boxplots()
 stopifnot("ggplot" \%in\%  class(tmp$boxplot[[1]]))
-stopifnot("ggplot" \%in\% class(lfqplotter$missigness_histogram()))
+stopifnot("ggplot" \%in\% class(lfqplotter$missingness_histogram()))
 
 stopifnot(methods::is(lfqplotter$na_heatmap(), "Heatmap"))
 class(lfqplotter$intensity_distribution_density())
@@ -36,29 +37,27 @@ stopifnot(is.null(lfqplotter$pairs_smooth()))
 stopifnot(class(lfqplotter$sample_correlation()) == "list")
 stopifnot(methods::is(lfqplotter$raster(), "Heatmap"))
 stopifnot("upset" == class(lfqplotter$upset_missing()))
-wide <- lfqdata$data_wide(as.matrix = TRUE)
-stopifnot(class(prolfqua::plot_sample_correlation(wide$data)) == "list")
 
 \dontshow{\}) # examplesIf}
 }
 \seealso{
-\code{\link{plot_heatmap_cor}}
-
-\code{\link{plot_pca}}
-
 Other LFQData:
 \code{\link{AggregateLimpa}},
+\code{\link{AggregateLinearModel}},
 \code{\link{AggregateMedpolish}},
-\code{\link{AggregateRlm}},
 \code{\link{AggregateTopN}},
 \code{\link{AggregatorBase}},
 \code{\link{LFQData}},
 \code{\link{LFQDataStats}},
 \code{\link{LFQDataSummariser}},
-\code{\link[=LFQDataToSummarizedExperiment]{LFQDataToSummarizedExperiment()}},
-\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}}
+\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}},
+\code{\link[=lfqdata_to_summarized_experiment]{lfqdata_to_summarized_experiment()}},
+\code{\link[=plot.LFQData]{plot.LFQData()}},
+\code{\link[=transform_lfqdata]{transform_lfqdata()}},
+\code{\link[=transform_response]{transform_response()}}
 }
 \concept{LFQData}
+\keyword{internal}
 \section{Public fields}{
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
@@ -78,7 +77,7 @@ Other LFQData:
     \item \href{#method-LFQDataPlotter-pca}{\code{LFQDataPlotter$pca()}}
     \item \href{#method-LFQDataPlotter-pca_plotly}{\code{LFQDataPlotter$pca_plotly()}}
     \item \href{#method-LFQDataPlotter-boxplots}{\code{LFQDataPlotter$boxplots()}}
-    \item \href{#method-LFQDataPlotter-missigness_histogram}{\code{LFQDataPlotter$missigness_histogram()}}
+    \item \href{#method-LFQDataPlotter-missingness_histogram}{\code{LFQDataPlotter$missingness_histogram()}}
     \item \href{#method-LFQDataPlotter-na_heatmap}{\code{LFQDataPlotter$na_heatmap()}}
     \item \href{#method-LFQDataPlotter-intensity_distribution_density}{\code{LFQDataPlotter$intensity_distribution_density()}}
     \item \href{#method-LFQDataPlotter-intensity_distribution_violin}{\code{LFQDataPlotter$intensity_distribution_violin()}}
@@ -103,7 +102,7 @@ Other LFQData:
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{lfqdata}}{LFQData}
+      \item{\code{lfqdata}}{\link{LFQData} object with the data and its configuration}
       \item{\code{prefix}}{will be prepended to outputs written}
     }
     \if{html}{\out{</div>}}
@@ -157,12 +156,15 @@ to the difference in the expression in the samples.
 Without the z-scoring, the proteins would group according
 to their abundance, e.g., high abundant proteins would be one cluster.
 
-Only the \code{top_n} most variable features are shown. Row clustering
-uses \code{stats::hclust}, which errors above 65536 features, so the rows
-are ranked by their variability statistic (CV for untransformed data, sd
-for transformed data; see \code{\link{LFQDataStats}}) and the most
-variable are kept. This keeps the heatmap feasible and legible for
+By default only the \code{n_most_variable} most variable features are shown and the rows are clustered.
+Row clustering uses \code{stats::hclust}, which errors above 65536 features, so the rows are ranked by
+their variability statistic (CV for untransformed data, sd for transformed data; see
+\code{\link{LFQDataStats}}) and the most variable are kept. This keeps the heatmap feasible and legible for
 peptide-list / entrapment searches with tens of thousands of features.
+
+With \code{row_order}, the heatmap shows exactly these features in this order, without clustering. Use it
+to compare two states of the same data row by row, e.g. before and after imputation: imputation changes the
+per-feature sd, so the most variable set and the clustering would differ between the two heatmaps.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{LFQDataPlotter$heatmap(
@@ -170,7 +172,9 @@ peptide-list / entrapment searches with tens of thousands of features.
   rownames = FALSE,
   max_rownames_chars = 60,
   max_sample_label_chars = 20,
-  top_n = 1000
+  n_most_variable = 1000,
+  row_order = NULL,
+  top_n
 )}
     \if{html}{\out{</div>}}
   }
@@ -183,8 +187,11 @@ keeps every row that can be meaningfully z-scored.}
       \item{\code{max_rownames_chars}}{maximum displayed row label length}
       \item{\code{max_sample_label_chars}}{maximum displayed sample label length.
 Labels keep their suffix because sample prefixes are often shared.}
-      \item{\code{top_n}}{keep the \code{top_n} most variable features (default 1000);
-\code{NULL} or \code{Inf} keeps all features.}
+      \item{\code{n_most_variable}}{keep the \code{n_most_variable} most variable features (default 1000);
+\code{NULL} or \code{Inf} keeps all features. Not together with \code{row_order}.}
+      \item{\code{row_order}}{feature IDs (rownames of \code{LFQData$data_wide()}) to show, in this order, without row
+clustering; default \code{NULL} selects and clusters the most variable features.}
+      \item{\code{top_n}}{deprecated, use \code{n_most_variable}}
     }
     \if{html}{\out{</div>}}
   }
@@ -203,7 +210,7 @@ The Spearman correlation among all samples
 is computed. Then the euclidean distance is used to compute the distances.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{LFQDataPlotter$heatmap_cor(max_sample_label_chars = 20)}
+    \preformatted{LFQDataPlotter$heatmap_cor(max_sample_label_chars = 20, method = "pearson")}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -211,6 +218,9 @@ is computed. Then the euclidean distance is used to compute the distances.
     \describe{
       \item{\code{max_sample_label_chars}}{maximum displayed sample label length.
 Labels keep their suffix because sample prefixes are often shared.}
+      \item{\code{method}}{correlation method: \code{"pearson"} (default), \code{"spearman"} or \code{"kendall"} for
+\code{stats::cor()} on pairwise complete observations, or a function of the matrix returning a
+sample-by-sample correlation matrix}
     }
     \if{html}{\out{</div>}}
   }
@@ -293,13 +303,13 @@ first, e.g. with \code{\link{AggregateLimpa}} in \code{impute_only} mode.
 }
 
 \if{html}{\out{<hr>}}
-\if{html}{\out{<a id="method-LFQDataPlotter-missigness_histogram"></a>}}
-\if{latex}{\out{\hypertarget{method-LFQDataPlotter-missigness_histogram}{}}}
-\subsection{\code{LFQDataPlotter$missigness_histogram()}}{
+\if{html}{\out{<a id="method-LFQDataPlotter-missingness_histogram"></a>}}
+\if{latex}{\out{\hypertarget{method-LFQDataPlotter-missingness_histogram}{}}}
+\subsection{\code{LFQDataPlotter$missingness_histogram()}}{
   histogram of intensities given number of missing in conditions
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{LFQDataPlotter$missigness_histogram()}
+    \preformatted{LFQDataPlotter$missingness_histogram()}
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
@@ -378,7 +388,7 @@ display.}
   \subsection{Arguments}{
     \if{html}{\out{<div class="arguments">}}
     \describe{
-      \item{\code{max}}{maximal number of samples to show}
+      \item{\code{max}}{maximal number of samples to show; with more samples, \code{max} evenly spaced samples are shown}
     }
     \if{html}{\out{</div>}}
   }
@@ -394,7 +404,16 @@ display.}
   plot of sample correlations
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{LFQDataPlotter$sample_correlation()}
+    \preformatted{LFQDataPlotter$sample_correlation(method = "pearson")}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{method}}{correlation method: \code{"pearson"} (default), \code{"spearman"} or \code{"kendall"} for
+\code{stats::cor()} on pairwise complete observations, or a function of the matrix returning a
+sample-by-sample correlation matrix}
+    }
     \if{html}{\out{</div>}}
   }
   \subsection{Returns}{
@@ -431,7 +450,8 @@ display.}
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{path_qc}}{path to write to}
-      \item{\code{filename}}{file to write into}
+      \item{\code{filename}}{file name; one ending in \code{.pdf} is used as given, otherwise \code{boxplot.pdf} is appended
+(default: the plotter prefix)}
       \item{\code{width}}{fig width}
       \item{\code{height}}{fig height}
     }
@@ -457,7 +477,7 @@ display.}
     \describe{
       \item{\code{fig}}{ggplot or ComplexHeatmap::Heatmap}
       \item{\code{path_qc}}{path to write to}
-      \item{\code{fig_name}}{name of figure (no extension)}
+      \item{\code{fig_name}}{name of figure; \code{.pdf} is appended unless it ends in \code{.pdf}}
       \item{\code{width}}{figure width}
       \item{\code{height}}{figure height}
     }

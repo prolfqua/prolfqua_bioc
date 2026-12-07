@@ -2,16 +2,15 @@
 
 #' R6 class for limma modelling strategy
 #'
-#' Analogous to \code{\link{strategy_lm}} but for limma's matrix-based pipeline.
-#' Consumed by \code{\link{build_model_limma}}.
+#' Analogous to \code{strategy_lm} but for limma's matrix-based pipeline.
+#' Consumed by \code{build_model_limma}.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #' strat <- StrategyLimma$new("abundance ~ group_")
 #' strat$formula
 #' strat$model_name
+#' @noRd
 StrategyLimma <- R6::R6Class(
   "StrategyLimma",
   public = list(
@@ -26,12 +25,12 @@ StrategyLimma <- R6::R6Class(
     #' @field weights either a character string (column name) or a numeric matrix
     weights = NULL,
     #' @description Create a new StrategyLimma
-    #' @param modelstr,model_name,trend,robust,weights see \code{\link{strategy_limma}}
+    #' @param modelstr,model_name,trend,robust,weights see \code{strategy_limma}
     initialize = function(modelstr, model_name = "limma", trend = FALSE, robust = FALSE, weights = NULL) {
       self$formula <- .as_model_formula(modelstr)
-      self$model_name <- model_name
-      self$trend <- trend
-      self$robust <- robust
+      self$model_name <- .assert_string(model_name)
+      self$trend <- .assert_flag(trend)
+      self$robust <- .assert_flag(robust)
       self$weights <- weights
     }
   )
@@ -39,7 +38,7 @@ StrategyLimma <- R6::R6Class(
 
 #' Create limma modelling strategy
 #'
-#' Wrapper that returns a \code{\link{StrategyLimma}} R6 object.
+#' Wrapper that returns a \code{StrategyLimma} R6 object.
 #'
 #' @param modelstr model formula as string (e.g. "abundance ~ group_")
 #' @param model_name name of model
@@ -48,13 +47,12 @@ StrategyLimma <- R6::R6Class(
 #' @param weights either a character string (column name in annotation for
 #'   per-sample weights) or a numeric matrix (proteins x samples) passed to
 #'   \code{\link[limma]{lmFit}}. Default \code{NULL} (no weights).
-#' @return The computed result.
-#' @export
-#' @family modelling
+#' @return a `StrategyLimma` object holding the formula, model name, `eBayes()` options and weights.
 #' @examples
 #' strat <- strategy_limma("abundance ~ group_")
 #' strat$formula
 #' strat$model_name
+#' @noRd
 strategy_limma <- function(modelstr, model_name = "limma", trend = FALSE, robust = FALSE, weights = NULL) {
   StrategyLimma$new(modelstr, model_name = model_name, trend = trend, robust = robust, weights = weights)
 }
@@ -65,14 +63,13 @@ strategy_limma <- function(modelstr, model_name = "limma", trend = FALSE, robust
 #' Compute borrowed variance from successful limma fits
 #'
 #' Extracts median sigma and df from proteins that fitted successfully
-#' (no NA coefficients). Used by \code{\link{build_model_limma_impute}} to
+#' (no NA coefficients). Used by \code{build_model_limma_impute} to
 #' replace the artificially low variance of LOD-imputed proteins.
 #'
 #' @param fit MArrayLM object from \code{\link[limma]{lmFit}}
 #' @return list with \code{sigma} (median residual SD) and \code{df} (median
 #'   residual df) from successful proteins
-#' @keywords internal
-#' @family modelling
+#' @noRd
 compute_borrowed_variance_limma <- function(fit) {
   good <- which(
     rowSums(is.na(fit$coefficients)) == 0 &
@@ -97,10 +94,10 @@ compute_borrowed_variance_limma <- function(fit) {
 #'
 #' Shared preamble for all \code{build_model_limma*} and \code{build_model_limpa}
 #' functions. Pivots LFQData to wide format, builds the design matrix from the
-#' formula, resolves the subject_id / isotopeLabel, and creates a dummy lm for
+#' formula, resolves the feature_id, and creates a dummy lm for
 #' linfct extraction.
 #'
-#' @param lfqdata an \code{\link{LFQData}} object
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param formula a formula (with response and RHS)
 #' @return a list with components:
 #' \describe{
@@ -108,13 +105,13 @@ compute_borrowed_variance_limma <- function(fit) {
 #'   \item{expr_matrix}{the expression matrix (same as \code{elist$E})}
 #'   \item{design}{the design matrix}
 #'   \item{annotation}{sample-level annotation data.frame}
-#'   \item{subject_id}{character vector of hierarchy keys (possibly including isotopeLabel)}
-#'   \item{rowdata}{data.frame with one row per feature, columns = subject_id}
+#'   \item{feature_id}{character vector of hierarchy keys}
+#'   \item{rowdata}{data.frame with one row per feature, columns = feature_id}
 #'   \item{rhs_formula}{the RHS-only formula}
 #'   \item{dummy_model}{a dummy \code{lm} fitted on one complete row}
 #' }
 #' @importFrom methods new
-#' @keywords internal
+#' @noRd
 .lfqdata_to_elist <- function(lfqdata, formula) {
   if (length(formula) != 3 || !identical(formula[[2]], as.name(lfqdata$response()))) {
     abort_bad_argument("modelstr", "use the configured LFQData response on the left of `~`")
@@ -122,13 +119,8 @@ compute_borrowed_variance_limma <- function(fit) {
   wide <- lfqdata$data_wide(as.matrix = TRUE)
   expr_matrix <- wide$data
   annotation <- wide$annotation
-  subject_id <- lfqdata$hierarchy_keys()
-  rowdata <- wide$rowdata |> dplyr::select(dplyr::all_of(subject_id))
-  if (anyDuplicated(rowdata) && !is.null(lfqdata$isotope_label())) {
-    rowdata <- wide$rowdata |>
-      dplyr::select(dplyr::all_of(unique(c(subject_id, lfqdata$isotope_label()))))
-    subject_id <- colnames(rowdata)
-  }
+  feature_id <- lfqdata$hierarchy_keys()
+  rowdata <- wide$rowdata |> dplyr::select(dplyr::all_of(feature_id))
 
   rhs_formula <- formula(delete.response(terms(formula)))
   design <- model.matrix(rhs_formula, data = annotation)
@@ -147,7 +139,7 @@ compute_borrowed_variance_limma <- function(fit) {
     expr_matrix = expr_matrix,
     design = design,
     annotation = annotation,
-    subject_id = subject_id,
+    feature_id = feature_id,
     rowdata = rowdata,
     rhs_formula = rhs_formula,
     dummy_model = dummy_model
@@ -162,11 +154,11 @@ compute_borrowed_variance_limma <- function(fit) {
 #' Shared weight resolution logic for \code{build_model_limma*} functions.
 #' Handles character (column name in annotation or LFQData), matrix, or NULL.
 #'
-#' @param lfqdata an \code{\link{LFQData}} object
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param strategy a strategy object with a \code{weights} field
 #' @param annotation the sample-level annotation data.frame
 #' @return a weight matrix, vector, or NULL
-#' @keywords internal
+#' @noRd
 .resolve_weights <- function(lfqdata, strategy, annotation) {
   if (is.null(strategy$weights)) {
     return(NULL)
@@ -178,23 +170,20 @@ compute_borrowed_variance_limma <- function(fit) {
 
   if (is.character(strategy$weights) && length(strategy$weights) == 1) {
     wcol <- strategy$weights
-    if (!wcol %in% names(lfqdata$data_long())) {
+    data <- lfqdata$data_long()
+    if (!wcol %in% names(data)) {
       abort_missing_columns(wcol, data_nm = "lfqdata")
     }
     if (wcol %in% colnames(annotation)) {
       return(annotation[[wcol]])
     }
-    if (wcol %in% colnames(lfqdata$data_long())) {
-      if (wcol %in% lfqdata$get_config()$value_vars()) {
-        wt_wide <- lfqdata$data_wide(as.matrix = TRUE, value = wcol)
-        return(wt_wide$data)
-      } else {
-        fname_col <- lfqdata$file_name()
-        wt_df <- unique(lfqdata$data_long()[, c(fname_col, wcol)])
-        wt_df <- wt_df[match(annotation[[fname_col]], wt_df[[fname_col]]), ]
-        return(wt_df[[wcol]])
-      }
+    if (wcol %in% lfqdata$get_config()$value_vars()) {
+      return(lfqdata$data_wide(as.matrix = TRUE, value = wcol)$data)
     }
+    fname_col <- lfqdata$file_name()
+    wt_df <- unique(data[, c(fname_col, wcol)])
+    wt_df <- wt_df[match(annotation[[fname_col]], wt_df[[fname_col]]), ]
+    return(wt_df[[wcol]])
   }
 
   abort_bad_argument("weights", "be NULL, one column name, or a numeric matrix")
@@ -224,7 +213,7 @@ compute_borrowed_variance_limma <- function(fit) {
 ) {
   ModelLimma$new(
     fit = fit,
-    subject_id = setup$subject_id,
+    feature_id = setup$feature_id,
     model_name = model_name,
     rowdata = setup$rowdata,
     trend = strategy$trend,
@@ -289,7 +278,7 @@ compute_borrowed_variance_limma <- function(fit) {
 #'
 #' expression matrix. With `impute = TRUE`, proteins with NA coefficients are refit on LOD-imputed data
 #' and get the variance borrowed from the successful fits.
-#' @param lfqdata LFQData containing the measurements and configuration
+#' @param lfqdata [LFQData] object with the data and its configuration
 #' @param strategy modelling strategy
 #' @param model_name model identity stored in output
 #' @param fit_fun function fitting an expression matrix on a design matrix
@@ -306,17 +295,13 @@ compute_borrowed_variance_limma <- function(fit) {
   lod = NULL,
   df_method = "observed"
 ) {
+  .assert_model_input(lfqdata)
   setup <- .lfqdata_to_elist(lfqdata, strategy$formula)
   weights <- .resolve_weights(lfqdata, strategy, setup$annotation)
-  fitted <- withCallingHandlers(
-    fit_fun(setup$expr_matrix, setup$design, weights = weights),
-    warning = function(w) {
-      # with impute = TRUE, the proteins with NA coefficients are refit below
-      if (impute && grepl("^Partial NA coefficients", conditionMessage(w))) {
-        invokeRestart("muffleWarning")
-      }
-    }
-  )
+  # limma's warnings go to the model's provenance; proteins with NA coefficients are recorded there as singular
+  # fits (and refit with impute = TRUE)
+  captured <- .fit_capturing_warnings(fit_fun, setup$expr_matrix, setup$design, weights = weights)
+  fitted <- captured$fit
   fit <- fitted$fit
   observed <- is.finite(setup$expr_matrix)
   if (!is.null(weights)) {
@@ -325,7 +310,8 @@ compute_borrowed_variance_limma <- function(fit) {
   }
   failed <- if (impute) which(rowSums(is.na(fit$coefficients)) > 0) else integer(0)
   if (length(failed) == 0) {
-    return(.new_model_limma(fit, setup, strategy, model_name, setup$expr_matrix, fitted$weights, observed))
+    model <- .new_model_limma(fit, setup, strategy, model_name, setup$expr_matrix, fitted$weights, observed)
+    return(.record_limma_fits(model, setup, fit_warnings = captured$warnings))
   }
 
   lod <- .resolve_lod(lod, lfqdata)
@@ -347,7 +333,7 @@ compute_borrowed_variance_limma <- function(fit) {
   if (!is.null(fitted$weights)) {
     fitted$weights[failed, ] <- fitted_lod$weights[failed, ]
   }
-  .new_model_limma(
+  model <- .new_model_limma(
     fit,
     setup,
     strategy,
@@ -356,8 +342,50 @@ compute_borrowed_variance_limma <- function(fit) {
     fitted$weights,
     observed,
     dummy_model = .limma_dummy_model(setup$annotation, setup$rhs_formula, imputed$expression[1, ]),
-    imputed_proteins = setup$rowdata[failed, setup$subject_id[1], drop = TRUE]
+    imputed_proteins = setup$rowdata[failed, setup$feature_id[1], drop = TRUE]
   )
+  .record_limma_fits(model, setup, refit = failed, fit_warnings = captured$warnings)
+}
+
+#' Record the per-protein outcomes of a limma fit in the model's provenance and report them
+#'
+#' Rows with NA coefficients (a factor level without observations) are singular fits, as in build_model();
+#' refit rows were imputed at the LOD; NA responses of the other rows are dropped by lmFit.
+#' @param model ModelLimma
+#' @param setup matrix data and metadata returned by .lfqdata_to_elist
+#' @param refit row indices refit at the limit of detection
+#' @param fit_warnings warning texts limma raised while fitting all proteins; failures unless rows are singular
+#' @noRd
+.record_limma_fits <- function(model, setup, refit = integer(0), fit_warnings = character(0)) {
+  log <- model$get_provenance_log()
+  step <- paste0("fit (", model$model_name, ")")
+  ids <- .key_ids(setup$rowdata, setup$feature_id)
+  singular <- rowSums(is.na(model$fit$coefficients)) > 0
+  log$record(step, "singular fits", ids[singular], "coefficients not estimable (Partial NA coefficients)")
+  # lmFit warns about the rows with NA coefficients, recorded as singular fits or refit at the LOD; a warning without
+  # such rows concerns the matrix fit of all features
+  if (!any(singular) && length(refit) == 0L) {
+    for (w in unique(fit_warnings)) {
+      log$record(step, "fits with a limma warning", ids, w, failure = TRUE)
+    }
+  }
+  log$record(
+    step,
+    "refit at the limit of detection",
+    ids[refit],
+    "fit failed, singular or missing a group; missing responses imputed at the LOD"
+  )
+  n_dropped <- rowSums(is.na(setup$expr_matrix))
+  n_dropped[refit] <- 0
+  log$record(
+    step,
+    "missing responses dropped",
+    ids[n_dropped > 0],
+    "NA response (missing observation) left out of the fit",
+    n = sum(n_dropped)
+  )
+  log$report()
+  model
 }
 
 #' Multiply vooma precision weights by external observation or sample weights
@@ -427,8 +455,11 @@ compute_borrowed_variance_limma <- function(fit) {
     rule = 2,
     ties = list("ordered", mean)
   )
-  fitted_values <- preliminary_fit$coefficients %*%
-    t(preliminary_fit$design)
+  # an empty group leaves aliased (NA) coefficients; with them as 0 the fitted values of the observed samples are
+  # those of every solution, and the other samples carry no observation
+  coefficients <- preliminary_fit$coefficients
+  coefficients[is.na(coefficients)] <- 0
+  fitted_values <- coefficients %*% t(preliminary_fit$design)
   vooma_weights <- 1 / trend_function(fitted_values)^4
   dim(vooma_weights) <- dim(fitted_values)
 
@@ -455,19 +486,17 @@ compute_borrowed_variance_limma <- function(fit) {
 #' Build limma model from LFQData
 #'
 #' Analogous to \code{\link{build_model}} but uses limma's matrix-based pipeline.
-#' Takes an LFQData object and a strategy from \code{\link{strategy_limma}},
+#' Takes an LFQData object and a strategy from \code{strategy_limma},
 #' pivots data to wide format, fits with \code{\link[limma]{lmFit}}, and returns
-#' a \code{\link{ModelLimma}} object.
+#' a \code{ModelLimma} object.
 #'
-#' @param lfqdata an \code{\link{LFQData}} object
-#' @param strategy output of \code{\link{strategy_limma}}
+#' @param lfqdata [LFQData] object with the data and its configuration
+#' @param strategy output of \code{strategy_limma}
 #' @param model_name name of model (default from strategy)
-#' @return a \code{\link{ModelLimma}} object
-#' @export
-#' @family modelling
+#' @return a \code{ModelLimma} object
 #' @examples
 #'
-#' istar <- sim_lfq_data_protein_config(Nprot = 50)
+#' istar <- sim_lfq_data(n_proteins = 50)
 #' lProt <- LFQData$new(istar$data, istar$config)
 #' lProt$rename_response("transformedIntensity")
 #'
@@ -476,6 +505,7 @@ compute_borrowed_variance_limma <- function(fit) {
 #' mod_limma$get_coefficients()
 #' mod_limma$get_anova()
 #'
+#' @noRd
 build_model_limma <- function(lfqdata, strategy, model_name = strategy$model_name) {
   .build_model_limma_core(lfqdata, strategy, model_name, .fit_limma)
 }
@@ -485,7 +515,7 @@ build_model_limma <- function(lfqdata, strategy, model_name = strategy$model_nam
 
 #' Build limma model with LOD imputation for failed proteins
 #'
-#' Analogous to \code{\link{build_model_impute}} but for limma's matrix-based
+#' Analogous to \code{build_model_impute} but for limma's matrix-based
 #' pipeline. Fits all proteins with \code{\link[limma]{lmFit}}, identifies
 #' proteins with NA coefficients (typically from entire missing groups), imputes
 #' their missing values with the limit of detection (LOD), refits, and replaces
@@ -496,7 +526,7 @@ build_model_limma <- function(lfqdata, strategy, model_name = strategy$model_nam
 #' inference is not artificially precise from the constant imputation.
 #'
 #' @param lfqdata an \code{\link{LFQData}} object (aggregated to protein level)
-#' @param strategy output of \code{\link{strategy_limma}}
+#' @param strategy output of \code{strategy_limma}
 #' @param model_name name of model (default: strategy name + "Imputed")
 #' @param lod numeric limit of detection; if NULL, auto-computed from data
 #'   via \code{\link{MissingHelpers}}
@@ -504,11 +534,9 @@ build_model_limma <- function(lfqdata, strategy, model_name = strategy$model_nam
 #'   \code{"observed"} (default) uses \code{max(n_observed - p, 1)} where
 #'   \code{n_observed} counts only non-missing values;
 #'   \code{"borrowed"} uses the median df from successful fits
-#' @return a \code{\link{ModelLimma}} object with a hybrid fit
-#' @export
-#' @family modelling
+#' @return a \code{ModelLimma} object with a hybrid fit
 #' @examples
-#' istar <- sim_lfq_data_protein_config(Nprot = 50, weight_missing = 0.5)
+#' istar <- sim_lfq_data(n_proteins = 50, weight_missing = 0.5)
 #' lfqdata <- LFQData$new(istar$data, istar$config)
 #' lfqdata$rename_response("transformedIntensity")
 #'
@@ -516,6 +544,7 @@ build_model_limma <- function(lfqdata, strategy, model_name = strategy$model_nam
 #' mod <- build_model_limma_impute(lfqdata, strat)
 #' mod$get_coefficients()
 #'
+#' @noRd
 build_model_limma_impute <- function(
   lfqdata,
   strategy,
@@ -536,23 +565,36 @@ build_model_limma_impute <- function(
 #' (vooma) and fits a weighted least squares model via \code{\link[limma]{lmFit}}.
 #' For proteomics data that is already log2-transformed.
 #'
-#' When \code{strategy$weights} is set (e.g. to \code{nr_children}), these
-#' external weights enter the preliminary fit (so the trend estimation accounts
-#' for measurement precision) and are multiplied element-wise with the vooma
-#' weights for the final fit. See the voom integration notes in
-#' \code{../TODO/prolfqua/Archive/TODO_limma_voom_integration.md} for the mathematical basis.
+#' @details
+#' The weights follow \code{\link[limma]{vooma}} (Law et al. 2014, \doi{10.1186/gb-2014-15-2-r29}):
+#' \enumerate{
+#'   \item a preliminary \code{lmFit()} gives the residual standard deviation \eqn{s_g} of each protein;
+#'   \item a lowess trend \eqn{f} (span \code{span}) of \eqn{\sqrt{s_g}} against the mean log2 intensity is
+#'     evaluated at each fitted value \eqn{\hat{y}_{gj}};
+#'   \item since \eqn{f^4} estimates the variance, the precision weight is \eqn{w_{gj} = 1 / f(\hat{y}_{gj})^4},
+#'     and the final fit is weighted least squares followed by \code{eBayes()}.
+#' }
+#' The data are already on the log2 scale, so there is no library-size term. With \code{weights = NULL} and complete
+#' data the fit equals \code{limma::vooma()} followed by \code{limma::lmFit()}. In designs with group factors only, all
+#' samples of a group share one weight: fold changes equal those of unweighted limma, while standard errors and
+#' p-values change.
+#'
+#' External weights \eqn{n_{gj}} (\code{strategy$weights}, e.g. the \code{nr_children} column, the number of peptides
+#' per protein and sample) go beyond \code{vooma()}, which takes none. If a protein intensity averages \eqn{n_{gj}}
+#' peptide measurements with independent errors, its variance is \eqn{\sigma^2_g / n_{gj}}. The preliminary fit
+#' therefore uses \eqn{n_{gj}} as weights, so the trend is estimated from weighted residuals, and the final fit uses
+#' \eqn{n_{gj} w_{gj}}. Only the relative size of \eqn{n_{gj}} matters: a constant weight gives the same result as
+#' none. \code{deqms_voom} uses no external weights, because DEqMS already moderates by the peptide count.
 #'
 #' @param lfqdata an \code{\link{LFQData}} object (aggregated to protein level)
-#' @param strategy output of \code{\link{strategy_limma}}
+#' @param strategy output of \code{strategy_limma}
 #' @param model_name name of model (default from strategy)
 #' @param span lowess smoother span for mean-variance trend (default 0.5)
 #' @param plot logical; if TRUE, plot the mean-variance trend
-#' @return a \code{\link{ModelLimma}} object
-#' @export
-#' @family modelling
+#' @return a \code{ModelLimma} object
 #' @examples
 #'
-#' istar <- sim_lfq_data_protein_config(Nprot = 50)
+#' istar <- sim_lfq_data(n_proteins = 50)
 #' lProt <- LFQData$new(istar$data, istar$config)
 #' lProt$rename_response("transformedIntensity")
 #'
@@ -560,6 +602,7 @@ build_model_limma_impute <- function(
 #' mod <- build_model_limma_voom(lProt, strat)
 #' mod$get_coefficients()
 #'
+#' @noRd
 build_model_limma_voom <- function(
   lfqdata,
   strategy,
@@ -578,10 +621,10 @@ build_model_limma_voom <- function(
 #'
 #' Combines vooma precision weights with LOD imputation for proteins that have
 #' entire missing groups (NA coefficients). Mirrors
-#' \code{\link{build_model_limma_impute}} but uses vooma weights.
+#' \code{build_model_limma_impute} but uses vooma weights.
 #'
 #' @param lfqdata an \code{\link{LFQData}} object (aggregated to protein level)
-#' @param strategy output of \code{\link{strategy_limma}}
+#' @param strategy output of \code{strategy_limma}
 #' @param model_name name of model (default: strategy name + "Imputed")
 #' @param lod numeric limit of detection; if NULL, auto-computed from data
 #' @param df_method how to set degrees of freedom for imputed proteins:
@@ -589,11 +632,9 @@ build_model_limma_voom <- function(
 #'   \code{"borrowed"} uses the median df from successful fits
 #' @param span lowess smoother span for vooma trend (default 0.5)
 #' @param plot logical; if TRUE, plot the mean-variance trend
-#' @return a \code{\link{ModelLimma}} object with a hybrid fit
-#' @export
-#' @family modelling
+#' @return a \code{ModelLimma} object with a hybrid fit
 #' @examples
-#' istar <- sim_lfq_data_protein_config(Nprot = 50, weight_missing = 0.5)
+#' istar <- sim_lfq_data(n_proteins = 50, weight_missing = 0.5)
 #' lfqdata <- LFQData$new(istar$data, istar$config)
 #' lfqdata$rename_response("transformedIntensity")
 #'
@@ -601,6 +642,7 @@ build_model_limma_voom <- function(
 #' mod <- build_model_limma_voom_impute(lfqdata, strat)
 #' mod$get_coefficients()
 #'
+#' @noRd
 build_model_limma_voom_impute <- function(
   lfqdata,
   strategy,
@@ -620,15 +662,13 @@ build_model_limma_voom_impute <- function(
 
 #' R6 class representing a limma modelling result
 #'
-#' Same API as \code{\link{Model}}: \code{get_anova()}, \code{get_coefficients()},
+#' Same API as \code{Model}: \code{get_anova()}, \code{get_coefficients()},
 #' \code{coef_histogram()}, \code{coef_volcano()}, \code{anova_histogram()}.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #'
-#' istar <- sim_lfq_data_protein_config(Nprot = 50)
+#' istar <- sim_lfq_data(n_proteins = 50)
 #' lProt <- LFQData$new(istar$data, istar$config)
 #' lProt$rename_response("transformedIntensity")
 #' strat <- strategy_limma("transformedIntensity ~ group_")
@@ -642,6 +682,7 @@ build_model_limma_voom_impute <- function(
 #' mod$coef_volcano()
 #' mod$anova_histogram()
 #'
+#' @noRd
 ModelLimma <- R6::R6Class(
   "ModelLimma",
   inherit = ModelInterface,
@@ -658,8 +699,8 @@ ModelLimma <- R6::R6Class(
     annotation = NULL,
     #' @field formula fitted model formula, including the response
     formula = NULL,
-    #' @field subject_id protein ID column name(s)
-    subject_id = character(),
+    #' @field feature_id protein ID column name(s)
+    feature_id = character(),
     #' @field model_name model name
     model_name = character(),
     #' @field rowdata protein ID mapping from to_wide()$rowdata
@@ -673,7 +714,7 @@ ModelLimma <- R6::R6Class(
     #' @field p.adjust function to adjust p-values
     p.adjust = NULL,
     #' @field imputed_proteins character vector of bare protein ids (matching
-    #'   the first subject column in \code{rowdata}) that were rescued via LOD
+    #'   the first feature column in \code{rowdata}) that were rescued via LOD
     #'   imputation. \code{ContrastsLimma$get_contrasts()} reads this to
     #'   tag refit rows with \code{estimate_type = "lod_imputed"} so the
     #'   rescue is visible downstream. Empty for builders that do not
@@ -682,7 +723,7 @@ ModelLimma <- R6::R6Class(
     #' @description
     #' initialize ModelLimma
     #' @param fit limma MArrayLM from lmFit
-    #' @param subject_id protein ID column name(s)
+    #' @param feature_id protein ID column name(s)
     #' @param model_name model name
     #' @param rowdata protein ID mapping
     #' @param trend passed to eBayes
@@ -693,7 +734,7 @@ ModelLimma <- R6::R6Class(
     #' @param E,weights,observed,annotation,formula retained fitted inputs; see the corresponding fields
     initialize = function(
       fit,
-      subject_id,
+      feature_id,
       model_name,
       rowdata,
       trend = FALSE,
@@ -708,7 +749,7 @@ ModelLimma <- R6::R6Class(
       formula = NULL
     ) {
       self$fit <- fit
-      self$subject_id <- subject_id
+      self$feature_id <- feature_id
       self$model_name <- model_name
       self$rowdata <- rowdata
       self$trend <- trend
@@ -740,15 +781,15 @@ ModelLimma <- R6::R6Class(
       res_list <- vector("list", ncoef)
       for (j in seq_len(ncoef)) {
         df_j <- self$rowdata
-        df_j$factor <- coef_names[j]
-        df_j$Estimate <- coef_mat[, j]
-        df_j$Std..Error <- se_mat[, j]
-        df_j$t.value <- t_mat[, j]
-        df_j$Pr...t.. <- p_mat[, j]
+        df_j$term <- coef_names[j]
+        df_j$estimate <- coef_mat[, j]
+        df_j$std.error <- se_mat[, j]
+        df_j$statistic <- t_mat[, j]
+        df_j$p.value <- p_mat[, j]
         res_list[[j]] <- df_j
       }
       result <- dplyr::bind_rows(res_list)
-      return(result)
+      result
     },
     #' @description
     #' return anova table (F-test per protein across all non-intercept coefficients)
@@ -768,15 +809,15 @@ ModelLimma <- R6::R6Class(
       tt <- limma::topTable(fit_eb, coef = non_intercept, number = Inf, sort.by = "none")
 
       result <- self$rowdata
-      result$F.value <- tt$F
+      result$statistic <- tt$F
       result$p.value <- tt$P.Value
 
-      # create a factor column describing the tested term
+      # the tested term: all non-intercept coefficients
       terms_tested <- paste(coef_names[non_intercept], collapse = "+")
-      result$factor <- terms_tested
+      result$term <- terms_tested
 
-      result <- self$p.adjust(result, column = "p.value", group_by_col = "factor")
-      return(dplyr::ungroup(result))
+      result <- self$p.adjust(result, column = "p.value", group_by_col = "term")
+      dplyr::ungroup(result)
     }
   ),
   private = list(
@@ -788,19 +829,53 @@ ModelLimma <- R6::R6Class(
 
 # ContrastsLimma -----
 
+#' Linear functions of each protein's coefficients, from the design rows of its own fit
+#'
+#' `limma::contrasts.fit()` uses one coefficient correlation for all proteins, exact only for complete and equally
+#' weighted rows, and does not check estimability: with an empty reference group the remaining coefficients change
+#' meaning. Here each protein's estimable linear functions are evaluated on its coefficients (aliased ones as 0, a
+#' solution of the normal equations), with unscaled standard deviations from its observed, weighted design rows.
+#' @param model ModelLimma
+#' @param linfct linear functions, one row each, columns in design order
+#' @return list of matrices `estimate` and `stdev_unscaled`, one row per protein and one column per row of `linfct`,
+#'   NA where the function is not estimable
+#' @noRd
+.limma_protein_contrasts <- function(model, linfct) {
+  design <- model$fit$design
+  coefficients <- model$fit$coefficients
+  coefficients[is.na(coefficients)] <- 0
+  weights <- if (is.null(model$weights)) array(1, dim(model$E)) else model$weights
+  used <- is.finite(model$E) & is.finite(weights) & weights > 0
+  estimate <- coefficients %*% t(linfct)
+  stdev_unscaled <- array(NA_real_, dim(estimate), dimnames(estimate))
+  for (i in seq_len(nrow(estimate))) {
+    rows <- used[i, ]
+    decomposition <- qr(design[rows, , drop = FALSE] * sqrt(weights[i, rows]))
+    estimable <- .estimable_linfct(linfct, decomposition)
+    estimate[i, !estimable] <- NA
+    if (any(estimable)) {
+      stdev_unscaled[i, estimable] <- .linfct_unscaled_sd(linfct[estimable, , drop = FALSE], decomposition)
+    }
+  }
+  list(estimate = estimate, stdev_unscaled = stdev_unscaled)
+}
+
 #' Limma-based contrasts (direct limma pipeline)
 #'
 #' Uses limma's \code{contrasts.fit} + \code{eBayes} pipeline directly,
 #' rather than fitting per-protein lm models and then moderating.
 #' Inherits from \code{\link{ContrastsInterface}} with the same API as
-#' \code{\link{Contrasts}}.
+#' \code{Contrasts}.
+#'
+#' Each protein's contrasts and their unscaled standard errors are computed from the design rows of its own fit
+#' (observed samples, with their weights), where \code{contrasts.fit} uses one approximation for all proteins.
+#' Contrasts a protein cannot estimate, e.g. with an empty group, are \code{NA}; the others equal the differences of
+#' its fitted group means.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #'
-#' istar <- sim_lfq_data_protein_config(Nprot = 50)
+#' istar <- sim_lfq_data(n_proteins = 50)
 #' lProt <- LFQData$new(istar$data, istar$config)
 #' lProt$rename_response("transformedIntensity")
 #'
@@ -811,7 +886,7 @@ ModelLimma <- R6::R6Class(
 #' contr_limma <- ContrastsLimma$new(mod_limma, Contr)
 #' res <- contr_limma$get_contrasts()
 #' head(res)
-#' stopifnot(all(c("diff", "FDR", "p.value", "statistic") %in% colnames(res)))
+#' stopifnot(all(c("estimate", "FDR", "p.value", "statistic") %in% colnames(res)))
 #'
 #' # Compare with prolfqua's own pipeline
 #' modelFunction <- strategy_lm("transformedIntensity ~ group_")
@@ -821,13 +896,13 @@ ModelLimma <- R6::R6Class(
 #'
 #' # fold changes should be very similar
 #' merged <- dplyr::inner_join(
-#'   dplyr::select(res, protein_Id, diff_limma = diff),
-#'   dplyr::select(res_prolfqua, protein_Id, diff_prolfqua = diff),
+#'   dplyr::select(res, protein_Id, diff_limma = estimate),
+#'   dplyr::select(res_prolfqua, protein_Id, diff_prolfqua = estimate),
 #'   by = "protein_Id")
 #' stopifnot(cor(merged$diff_limma, merged$diff_prolfqua, use = "complete.obs") > 0.99)
 #'
 #' # Plotter works
-#' pl <- contr_limma$get_Plotter()
+#' pl <- contr_limma$get_plotter()
 #'
 #' # to_wide works
 #' wide <- contr_limma$to_wide()
@@ -838,6 +913,7 @@ ModelLimma <- R6::R6Class(
 #' imp <- ContrastsLMImputeFacade$new(lProt, "~ group_", Contr2)$contrast
 #' merged_res <- merge_contrasts_results(contr_limma, imp)
 #'
+#' @noRd
 ContrastsLimma <- R6::R6Class(
   "ContrastsLimma",
   inherit = ContrastsInterface,
@@ -848,29 +924,29 @@ ContrastsLimma <- R6::R6Class(
     contrasts = character(),
     #' @field model_name model name
     model_name = character(),
-    #' @field subject_id columns with subject_id (proteinID)
-    subject_id = character(),
+    #' @field feature_id columns with feature_id (proteinID)
+    feature_id = character(),
     #' @field p.adjust function to adjust p-values
     p.adjust = NULL,
     #' @field contrast_result cached contrast results
     contrast_result = NULL,
     #' @field eBayes logical, apply limma eBayes moderation (default TRUE).
     #'   Set to FALSE to return raw/unmoderated statistics, e.g. for downstream
-    #'   DEqMS moderation via \code{\link{ContrastsModeratedDEqMS}}.
+    #'   DEqMS moderation via \code{ContrastsModeratedDEqMS}.
     eBayes = TRUE,
     #' @description
     #' initialize ContrastsLimma
-    #' @param model a \code{\link{ModelLimma}} object
+    #' @param model a \code{ModelLimma} object
     #' @param contrasts named character vector of contrasts
     #' @param p.adjust function to adjust p-values
     #' @param model_name name of the contrast method
     #' @param eBayes logical, apply limma eBayes moderation (default TRUE).
     #'   Set to FALSE to return raw/unmoderated statistics suitable for
-    #'   wrapping with \code{\link{ContrastsModeratedDEqMS}}.
+    #'   wrapping with \code{ContrastsModeratedDEqMS}.
     initialize = function(model, contrasts, p.adjust = prolfqua::adjust_p_values, model_name = NULL, eBayes = TRUE) {
       self$model <- model
       self$contrasts <- contrasts
-      self$subject_id <- model$subject_id
+      self$feature_id <- model$feature_id
       self$eBayes <- eBayes
       self$model_name <- model_name %||% if (eBayes) "limma" else "limma_raw"
       self$p.adjust <- p.adjust
@@ -882,22 +958,22 @@ ContrastsLimma <- R6::R6Class(
     },
     #' @description
     #' get linear functions from contrasts
-    #' @param global ignored (for API compatibility)
-    #' @param avg logical, also compute avgAbd linfct
+    #' @param global ignored; kept for compatibility with `Contrasts$get_linfct(global = )`
+    #' @param avg logical, also compute avg_abundance linfct
     get_linfct = function(global = TRUE, avg = TRUE) {
       linfct <- .linfct(self$model$dummy_model, self$contrasts, avg = avg)
-      return(linfct)
+      linfct
     },
     #' @description
     #' get table with contrast estimates via limma pipeline
-    #' @param all should all columns be returned (default FALSE)
+    #' @param all ignored; kept for the `ContrastsInterface` signature. The result always has the same columns
     #' @return data.frame with contrasts
     get_contrasts = function(all = FALSE) {
       if (!is.null(self$contrast_result)) {
         return(self$contrast_result)
       }
 
-      # linfct_a: rows = contrasts and their avg_ counterparts (for avgAbd), cols = model coefficients
+      # linfct_a: rows = contrasts and their avg_ counterparts (for avg_abundance), cols = model coefficients
       linfct_a <- self$get_linfct()
       diff_names <- names(self$contrasts)
       avg_names <- paste0("avg_", diff_names)
@@ -905,15 +981,24 @@ ContrastsLimma <- R6::R6Class(
       # Transpose for limma: rows = coefficients, cols = contrasts
       contrast_matrix <- t(linfct_a[diff_names, , drop = FALSE])
 
-      # limma pipeline: contrasts.fit, optionally + eBayes
+      # limma pipeline: contrasts.fit, optionally + eBayes; estimates and unscaled standard errors from each protein's
+      # own design rows
+      exact <- .limma_protein_contrasts(self$model, linfct_a)
       fit2 <- limma::contrasts.fit(self$model$fit, contrast_matrix)
+      fit2$coefficients <- exact$estimate[, diff_names, drop = FALSE]
+      fit2$stdev.unscaled <- exact$stdev_unscaled[, diff_names, drop = FALSE]
+      # proteins without residual variance stay out of the eBayes prior; their tests are set to NA below
+      zero <- .zero_residual_variance(fit2$sigma, self$model$fit$Amean)
+      # without any variance there is no eBayes prior; the raw branch runs and the tests are set to NA below
+      moderate <- self$eBayes && !all(zero | is.na(fit2$sigma))
 
-      if (self$eBayes) {
+      if (moderate) {
+        fit2$sigma[zero] <- NA
         fit2 <- limma::eBayes(fit2, trend = self$model$trend, robust = self$model$robust)
       }
 
-      # avgAbd: the avg_ linear functions applied to the fit coefficients (rows = proteins)
-      avg_vals <- self$model$fit$coefficients %*% t(linfct_a[avg_names, , drop = FALSE])
+      # avg_abundance: the avg_ linear functions of each protein (rows = proteins)
+      avg_vals <- exact$estimate[, avg_names, drop = FALSE]
 
       # Extract results per contrast
       res_list <- vector("list", length(diff_names))
@@ -921,9 +1006,9 @@ ContrastsLimma <- R6::R6Class(
         df_i <- self$model$rowdata
         df_i$contrast <- diff_names[i]
 
-        if (self$eBayes) {
+        if (moderate) {
           tt <- limma::topTable(fit2, coef = i, number = Inf, sort.by = "none", confint = TRUE)
-          df_i$diff <- tt$logFC
+          df_i$estimate <- tt$logFC
           df_i$std.error.unmoderated <- fit2$sigma * fit2$stdev.unscaled[, i]
           df_i$df.unmoderated <- fit2$df.residual
           df_i$std.error <- sqrt(fit2$s2.post) * fit2$stdev.unscaled[, i]
@@ -946,7 +1031,7 @@ ContrastsLimma <- R6::R6Class(
           alpha <- 0.05
           prqt <- -qt(alpha / 2, df = df_test)
 
-          df_i$diff <- diff_i
+          df_i$estimate <- diff_i
           df_i$std.error <- se_i
           df_i$std.error.unmoderated <- se_i
           df_i$statistic <- t_raw
@@ -957,29 +1042,30 @@ ContrastsLimma <- R6::R6Class(
           df_i$conf.low <- diff_i - prqt * se_i
           df_i$conf.high <- diff_i + prqt * se_i
         }
-        df_i$avgAbd <- avg_vals[, i]
+        df_i$avg_abundance <- avg_vals[, i]
         res_list[[i]] <- df_i
       }
       contrast_result <- dplyr::bind_rows(res_list)
+      contrast_result <- .na_zero_variance(contrast_result, rep(zero, length(diff_names)), self$feature_id)
 
       # Adjust p-values per contrast
       contrast_result <- self$p.adjust(contrast_result, column = "p.value", group_by_col = "contrast", newname = "FDR")
-      contrast_result <- contrast_result |> dplyr::relocate("FDR", .after = "diff")
-      # Stamp modelName uniformly with the model identity. Refit proteins
-      # (recorded as bare subject_id values on ModelLimma$imputed_proteins by
+      contrast_result <- contrast_result |> dplyr::relocate("FDR", .after = "estimate")
+      # Stamp model_name uniformly with the model identity. Refit proteins
+      # (recorded as bare feature_id values on ModelLimma$imputed_proteins by
       # build_model_limma_impute and build_model_limma_voom_impute) are flagged
       # in the separate `estimate_type` column with "lod_imputed"; everything
-      # else is "observed". Match on the primary subject_id column; no current
-      # limma backend uses multi-key subject_ids.
-      is_imputed <- contrast_result[[self$subject_id[1]]] %in% self$model$imputed_proteins
+      # else is "observed". Match on the primary feature_id column; no current
+      # limma backend uses multi-key feature_ids.
+      is_imputed <- contrast_result[[self$feature_id[1]]] %in% self$model$imputed_proteins
       contrast_result$estimate_type <- dplyr::if_else(is_imputed, "lod_imputed", "observed")
-      contrast_result <- dplyr::mutate(contrast_result, modelName = self$model_name, .before = 1)
-      contrast_result <- dplyr::relocate(contrast_result, "estimate_type", .after = "modelName")
+      contrast_result <- dplyr::mutate(contrast_result, model_name = self$model_name, .before = 1)
+      contrast_result <- dplyr::relocate(contrast_result, "estimate_type", .after = "model_name")
       contrast_result <- dplyr::ungroup(contrast_result)
       self$contrast_result <- contrast_result
 
       .stop_if_missing_columns(contrast_result, super$column_description()$column_name, "return contrasts")
-      return(contrast_result)
+      contrast_result
     }
   )
 )

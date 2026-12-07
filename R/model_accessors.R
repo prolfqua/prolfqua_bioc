@@ -59,9 +59,62 @@
 #' @export
 .fit_nobs.imputed_model <- function(fit) attr(fit, "n_observed")
 
-#' Fitted responses and response residuals indexed into a subject's data
+#' Convergence of one successful fit
+#'
 #' @param fit a successful fitted backend object
-#' @param data data frame used for this subject's fit
+#' @return list with `converged` (logical; TRUE for non-iterative fits, NA when the backend keeps no status) and
+#'   `iterations` (integer; NA for non-iterative fits)
+#' @noRd
+.fit_convergence <- function(fit) UseMethod(".fit_convergence")
+
+#' @rdname dot-fit_convergence
+#' @noRd
+#' @export
+.fit_convergence.default <- function(fit) {
+  if (isS4(fit) && methods::is(fit, "merMod")) {
+    conv <- fit@optinfo$conv
+    return(list(
+      # lme4 sets `code` for convergence problems; a singular fit only adds a message (recorded as singular)
+      converged = identical(as.integer(conv$opt), 0L) && all(conv$lme4$code %||% 0L == 0L),
+      iterations = as.integer(fit@optinfo$feval)
+    ))
+  }
+  list(converged = TRUE, iterations = NA_integer_)
+}
+
+#' @rdname dot-fit_convergence
+#' @noRd
+#' @export
+.fit_convergence.rlm <- function(fit) list(converged = isTRUE(fit$converged), iterations = length(fit$conv))
+
+#' @rdname dot-fit_convergence
+#' @noRd
+#' @export
+.fit_convergence.glm <- function(fit) {
+  list(converged = isTRUE(fit$converged), iterations = as.integer(fit$firth_iterations %||% fit$iter))
+}
+
+#' @rdname dot-fit_convergence
+#' @noRd
+#' @export
+.fit_convergence.logistf <- function(fit) {
+  iterations <- as.integer(fit$iter[[1]])
+  list(converged = iterations < fit$control$maxit, iterations = iterations)
+}
+
+#' @rdname dot-fit_convergence
+#' @noRd
+#' @export
+.fit_convergence.rfit_prolfqua <- function(fit) list(converged = NA, iterations = NA_integer_)
+
+#' @rdname dot-fit_convergence
+#' @noRd
+#' @export
+.fit_convergence.imputed_model <- function(fit) NextMethod()
+
+#' Fitted responses and response residuals indexed into a feature's data
+#' @param fit a successful fitted backend object
+#' @param data data frame used for this feature's fit
 #' @noRd
 .fit_values <- function(fit, data) UseMethod(".fit_values")
 
@@ -125,7 +178,7 @@
   values[!attr(fit, "imputed_rows")[values$row], , drop = FALSE]
 }
 
-#' Successful subject fits without retained dplyr grouping
+#' Successful feature fits without retained dplyr grouping
 #' @param model a model adapter
 #' @noRd
 .model_fits <- function(model) UseMethod(".model_fits")
@@ -153,20 +206,20 @@
   )
 }
 
-#' Coefficient table across model subjects
+#' Coefficient table across model features
 #' @param model a model adapter
-#' @param n maximum number of coefficient rows; finite previews inspect at most n subject fits
+#' @param n maximum number of coefficient rows; finite previews inspect at most n feature fits
 #' @noRd
 .model_coef <- function(model, n = Inf) UseMethod(".model_coef")
 
-#' Repeat subject identifiers alongside variable-length result tables
-#' @param fits ungrouped table with one row per subject
-#' @param subject_id names of subject identifier columns
-#' @param results list of result tables in subject order
+#' Repeat feature identifiers alongside variable-length result tables
+#' @param fits ungrouped table with one row per feature
+#' @param feature_id names of feature identifier columns
+#' @param results list of result tables in feature order
 #' @param prototype empty table defining result columns when no fits succeeded
 #' @noRd
-.bind_fit_results <- function(fits, subject_id, results, prototype) {
-  ids <- fits[rep(seq_len(nrow(fits)), vapply(results, nrow, integer(1))), subject_id, drop = FALSE]
+.bind_fit_results <- function(fits, feature_id, results, prototype) {
+  ids <- fits[rep(seq_len(nrow(fits)), vapply(results, nrow, integer(1))), feature_id, drop = FALSE]
   dplyr::bind_cols(ids, dplyr::bind_rows(c(list(prototype), results)))
 }
 
@@ -178,7 +231,7 @@
   fits <- fits[seq_len(min(n, nrow(fits))), , drop = FALSE]
   result <- .bind_fit_results(
     fits,
-    model$subject_id,
+    model$feature_id,
     lapply(fits$linear_model, .fit_coef),
     tibble::tibble(term = character(), estimate = double(), std.error = double(), df = double())
   )
@@ -194,7 +247,7 @@
 #' @noRd
 #' @export
 .model_coef.ModelLimma <- function(model, n = Inf) {
-  # Moderation must use all subjects even when only a coefficient preview is requested.
+  # Moderation must use all features even when only a coefficient preview is requested.
   fit <- limma::eBayes(model$fit, trend = model$trend, robust = model$robust)
   rows <- seq_len(min(n, nrow(fit$coefficients)))
   result <- lapply(seq_len(min(n, ncol(fit$coefficients))), function(j) {
@@ -236,7 +289,7 @@
   )
 }
 
-#' Coefficient covariance tables across subjects
+#' Coefficient covariance tables across features
 #' @param model a model adapter
 #' @noRd
 .model_vcov <- function(model) UseMethod(".model_vcov")
@@ -248,7 +301,7 @@
   fits <- .model_fits(model)
   .bind_fit_results(
     fits,
-    model$subject_id,
+    model$feature_id,
     lapply(fits$linear_model, function(fit) .covariance_table(.fit_vcov(fit))),
     tibble::tibble(term = character(), term2 = character(), covariance = double())
   )
@@ -274,7 +327,7 @@
   })
   .bind_fit_results(
     model$rowdata[rows, , drop = FALSE],
-    model$subject_id,
+    model$feature_id,
     result,
     tibble::tibble(term = character(), term2 = character(), covariance = double())
   )
@@ -285,7 +338,7 @@
 #' @export
 .model_vcov.NULL <- function(model) .model_not_available()
 
-#' Observation counts across model subjects
+#' Observation counts across model features
 #' @param model a model adapter
 #' @noRd
 .model_nobs <- function(model) UseMethod(".model_nobs")
@@ -295,7 +348,7 @@
 #' @export
 .model_nobs.Model <- function(model) {
   fits <- .model_fits(model)
-  dplyr::bind_cols(fits[, model$subject_id, drop = FALSE], nobs = vapply(fits$linear_model, .fit_nobs, numeric(1)))
+  dplyr::bind_cols(fits[, model$feature_id, drop = FALSE], nobs = vapply(fits$linear_model, .fit_nobs, numeric(1)))
 }
 
 #' @rdname dot-model_nobs
@@ -343,16 +396,17 @@
 #' @noRd
 .model_fit_status <- function(model) UseMethod(".model_fit_status")
 
-#' Summarize the flags recorded for subject-wise fits
-#' @param fits table of successful and failed subject fits
+#' Summarize the flags recorded for feature-wise fits
+#' @param fits table of successful and failed feature fits
 #' @noRd
 .fit_status_table <- function(fits) {
   tibble::tibble(
-    subjects = nrow(fits),
+    features = nrow(fits),
     fitted = sum(fits$has_model_fit),
     failed = sum(!fits$has_model_fit),
-    singular = sum(fits$isSingular, na.rm = TRUE),
-    imputed = sum(fits[["imputed"]], na.rm = TRUE)
+    singular = sum(fits$is_singular, na.rm = TRUE),
+    imputed = sum(fits[["imputed"]], na.rm = TRUE),
+    not_converged = sum(!fits[["converged"]], na.rm = TRUE)
   )
 }
 
@@ -366,15 +420,15 @@
 #' @export
 .model_fit_status.ModelFirth <- function(model) .fit_status_table(model$models$model_df)
 
-#' Identify matrix-model subjects with imputed responses
+#' Identify matrix-model features with imputed responses
 #' @param model a ModelLimma adapter
 #' @noRd
-.matrix_imputed_subjects <- function(model) {
+.matrix_imputed_features <- function(model) {
   # limpa retains its imputed EList; model_name is only a user-facing label.
   if (!is.null(model$fit$EList)) {
     return(unname(rowSums(!model$observed) > 0))
   }
-  model$rowdata[[model$subject_id[1]]] %in% model$imputed_proteins
+  model$rowdata[[model$feature_id[1]]] %in% model$imputed_proteins
 }
 
 #' @rdname dot-model_fit_status
@@ -383,11 +437,13 @@
 .model_fit_status.ModelLimma <- function(model) {
   has_fit <- rowSums(is.na(model$fit$coefficients)) == 0
   tibble::tibble(
-    subjects = nrow(model$rowdata),
+    features = nrow(model$rowdata),
     fitted = sum(has_fit),
     failed = sum(!has_fit),
     singular = NA_integer_,
-    imputed = sum(.matrix_imputed_subjects(model))
+    imputed = sum(.matrix_imputed_features(model)),
+    # limma's least-squares fit is closed form; limpa's iterative fits (dpc, dpcQuant) report no convergence status
+    not_converged = if (is.null(model$fit$EList)) 0L else NA_integer_
   )
 }
 
@@ -407,7 +463,7 @@
 #' @param lfqdata retained facade input providing column-role names
 #' @noRd
 .value_keys <- function(model, lfqdata) {
-  unique(c(model$subject_id, lfqdata$sample_name(), lfqdata$factor_keys(), lfqdata$hierarchy_keys()))
+  unique(c(model$feature_id, lfqdata$sample_name(), lfqdata$factor_keys(), lfqdata$hierarchy_keys()))
 }
 
 #' @rdname dot-model_values
@@ -415,7 +471,7 @@
 #' @export
 .model_values.Model <- function(model, lfqdata) {
   fits <- .model_fits(model)
-  keys <- setdiff(.value_keys(model, lfqdata), model$subject_id)
+  keys <- setdiff(.value_keys(model, lfqdata), model$feature_id)
   if (nrow(fits) > 0) {
     keys <- intersect(keys, names(fits$data[[1]]))
   }
@@ -433,7 +489,7 @@
     source[FALSE, intersect(keys, names(source)), drop = FALSE],
     tibble::tibble(response = double(), fitted = double(), residual = double(), imputed = logical())
   )
-  .bind_fit_results(fits, model$subject_id, results, prototype)
+  .bind_fit_results(fits, model$feature_id, results, prototype)
 }
 
 #' @rdname dot-model_values
@@ -449,7 +505,7 @@
   residual_matrix <- model$E - fitted_matrix
   observed <- model$observed & (rowSums(is.na(model$fit$coefficients)) == 0)
   cells <- which(observed, arr.ind = TRUE)
-  keys <- intersect(setdiff(.value_keys(model, lfqdata), model$subject_id), names(model$annotation))
+  keys <- intersect(setdiff(.value_keys(model, lfqdata), model$feature_id), names(model$annotation))
   dplyr::bind_cols(
     model$rowdata[cells[, 1], , drop = FALSE],
     model$annotation[cells[, 2], keys, drop = FALSE],
@@ -457,7 +513,7 @@
       response = model$E[cells],
       fitted = fitted_matrix[cells],
       residual = residual_matrix[cells],
-      imputed = .matrix_imputed_subjects(model)[cells[, 1]]
+      imputed = .matrix_imputed_features(model)[cells[, 1]]
     )
   )
 }
@@ -467,7 +523,7 @@
 #' @export
 .model_values.NULL <- function(model, lfqdata) .model_not_available()
 
-#' Fitted cell means and their uncertainty for one subject
+#' Fitted cell means and their uncertainty for one feature
 #' @param fit a successful backend fit
 #' @param contrast_fun the model strategy's contrast evaluator
 #' @param level confidence level
@@ -479,7 +535,7 @@
 #' @export
 .fit_group_means.default <- function(fit, contrast_fun, level) {
   # Cell means align with observed factor combinations; marginal means do not.
-  linear <- linfct_from_model(fit)$linfct_interactions
+  linear <- .linfct_from_model(fit)$linfct_interactions
   estimates <- contrast_fun(fit, linear)
   margin <- stats::qt((1 + level) / 2, estimates$df) * estimates$std.error
   tibble::tibble(
@@ -509,7 +565,7 @@
   data <- fit$model
   terms <- stats::terms(stats::formula(fit))
   factors <- intersect(attr(terms, "term.labels"), names(data))
-  groups <- make_interaction_column(data, factors, sep = ":")$interaction
+  groups <- .make_interaction_column(data, factors, sep = ":")$interaction
   rows <- which(!duplicated(groups))
   design <- stats::model.matrix(terms, data)[rows, , drop = FALSE]
   estimate <- as.numeric(design %*% stats::coef(fit))
@@ -522,52 +578,52 @@
   )
 }
 
-#' Bind selected subjects' group means using the appropriate contrast strategy
-#' @param model a per-subject model adapter
-#' @param subjects identifiers in the first subject column
+#' Bind selected features' group means using the appropriate contrast strategy
+#' @param model a per-feature model adapter
+#' @param features identifiers in the first feature column
 #' @param level confidence level
 #' @param contrast_fun the model strategy's contrast evaluator
 #' @noRd
-.group_means_from_fits <- function(model, subjects, level, contrast_fun) {
+.group_means_from_fits <- function(model, features, level, contrast_fun) {
   fits <- .model_fits(model)
-  fits <- fits[fits[[model$subject_id[1]]] %in% subjects, , drop = FALSE]
+  fits <- fits[fits[[model$feature_id[1]]] %in% features, , drop = FALSE]
   .bind_fit_results(
     fits,
-    model$subject_id,
+    model$feature_id,
     lapply(fits$linear_model, .fit_group_means, contrast_fun = contrast_fun, level = level),
     tibble::tibble(group = character(), estimate = double(), conf.low = double(), conf.high = double())
   )
 }
 
-#' Group means and confidence limits for selected model subjects
+#' Group means and confidence limits for selected model features
 #' @param model a model adapter
-#' @param subjects identifiers in the first subject column
+#' @param features identifiers in the first feature column
 #' @param level confidence level
 #' @noRd
-.model_group_means <- function(model, subjects, level = 0.95) UseMethod(".model_group_means")
+.model_group_means <- function(model, features, level = 0.95) UseMethod(".model_group_means")
 
 #' @rdname dot-model_group_means
 #' @noRd
 #' @export
-.model_group_means.Model <- function(model, subjects, level = 0.95) {
-  .group_means_from_fits(model, subjects, level, model$model_strategy$contrast_fun)
+.model_group_means.Model <- function(model, features, level = 0.95) {
+  .group_means_from_fits(model, features, level, model$model_strategy$contrast_fun)
 }
 
 #' @rdname dot-model_group_means
 #' @noRd
 #' @export
-.model_group_means.ModelFirth <- function(model, subjects, level = 0.95) {
-  .group_means_from_fits(model, subjects, level, model$models$strategy$contrast_fun)
+.model_group_means.ModelFirth <- function(model, features, level = 0.95) {
+  .group_means_from_fits(model, features, level, model$models$strategy$contrast_fun)
 }
 
 #' @rdname dot-model_group_means
 #' @noRd
 #' @export
-.model_group_means.ModelLimma <- function(model, subjects, level = 0.95) {
-  linear <- linfct_from_model(model$dummy_model)$linfct_interactions
+.model_group_means.ModelLimma <- function(model, features, level = 0.95) {
+  linear <- .linfct_from_model(model$dummy_model)$linfct_interactions
   fit <- limma::contrasts.fit(model$fit, t(linear))
   fit <- limma::eBayes(fit, trend = model$trend, robust = model$robust)
-  selected <- model$rowdata[[model$subject_id[1]]] %in% subjects & rowSums(!is.finite(model$fit$coefficients)) == 0L
+  selected <- model$rowdata[[model$feature_id[1]]] %in% features & rowSums(!is.finite(model$fit$coefficients)) == 0L
   result <- lapply(seq_len(nrow(linear)), function(i) {
     table <- limma::topTable(fit, coef = i, number = Inf, sort.by = "none", confint = level)
     dplyr::bind_cols(
@@ -586,4 +642,143 @@
 #' @rdname dot-model_group_means
 #' @noRd
 #' @export
-.model_group_means.NULL <- function(model, subjects, level = 0.95) .model_not_available()
+.model_group_means.NULL <- function(model, features, level = 0.95) .model_not_available()
+
+# Prediction ----
+
+#' Factor levels a fit was estimated with
+#' @param fit a successful backend fit
+#' @noRd
+.fit_xlevels <- function(fit) {
+  if (!isS4(fit) && !is.null(fit$xlevels)) {
+    return(fit$xlevels)
+  }
+  stats::.getXlevels(stats::terms(fit), stats::model.frame(fit))
+}
+
+#' Predict rows whose factor levels the fit knows; NA for the others
+#' @param fit a successful backend fit
+#' @param newdata rows to predict
+#' @param predict_fun function(fit, newdata) returning predictions on the modelling scale
+#' @noRd
+.predict_known_levels <- function(fit, newdata, predict_fun) {
+  known <- rep(TRUE, nrow(newdata))
+  xlevels <- .fit_xlevels(fit)
+  for (variable in names(xlevels)) {
+    known <- known & as.character(newdata[[variable]]) %in% xlevels[[variable]]
+  }
+  prediction <- rep(NA_real_, nrow(newdata))
+  if (any(known)) {
+    prediction[known] <- as.numeric(predict_fun(fit, newdata[known, , drop = FALSE]))
+  }
+  prediction
+}
+
+#' Predicted responses of one feature's fit
+#' @param fit a successful backend fit
+#' @param newdata rows of one feature to predict
+#' @noRd
+.fit_predict <- function(fit, newdata) UseMethod(".fit_predict")
+
+#' @rdname dot-fit_predict
+#' @noRd
+#' @export
+.fit_predict.default <- function(fit, newdata) {
+  if (isS4(fit)) {
+    # mixed models: population-level prediction, so new random-effect levels (e.g. peptides) are allowed
+    return(.predict_known_levels(fit, newdata, function(f, d) stats::predict(f, newdata = d, re.form = NA)))
+  }
+  .predict_known_levels(fit, newdata, function(f, d) stats::predict(f, newdata = d))
+}
+
+#' @rdname dot-fit_predict
+#' @noRd
+#' @export
+.fit_predict.glm <- function(fit, newdata) {
+  .predict_known_levels(fit, newdata, function(f, d) stats::predict(f, newdata = d, type = "response"))
+}
+
+#' @rdname dot-fit_predict
+#' @noRd
+#' @export
+.fit_predict.logistf <- function(fit, newdata) {
+  .predict_known_levels(fit, newdata, function(f, d) stats::predict(f, newdata = d, type = "response"))
+}
+
+#' @rdname dot-fit_predict
+#' @noRd
+#' @export
+.fit_predict.rfit_prolfqua <- function(fit, newdata) {
+  .predict_known_levels(fit, newdata, function(f, d) {
+    design <- stats::model.matrix(stats::delete.response(f$terms), d, xlev = .fit_xlevels(f))
+    drop(design %*% stats::coef(f)[colnames(design)])
+  })
+}
+
+#' Predicted responses for new data across model features
+#' @param model a model adapter
+#' @param newdata rows with feature identifiers and predictor columns
+#' @noRd
+.model_predict <- function(model, newdata) UseMethod(".model_predict")
+
+#' Feature keys joined with "~"
+#' @param data data frame
+#' @param feature_id feature identifier columns
+#' @noRd
+.feature_key <- function(data, feature_id) {
+  do.call(paste, c(as.data.frame(data)[, feature_id, drop = FALSE], sep = "~"))
+}
+
+#' @rdname dot-model_predict
+#' @noRd
+#' @export
+.model_predict.Model <- function(model, newdata) {
+  fits <- .model_fits(model)
+  rows_by_feature <- split(seq_len(nrow(newdata)), .feature_key(newdata, model$feature_id))
+  fit_keys <- .feature_key(fits, model$feature_id)
+  prediction <- rep(NA_real_, nrow(newdata))
+  imputed <- rep(FALSE, nrow(newdata))
+  for (i in seq_len(nrow(fits))) {
+    rows <- rows_by_feature[[fit_keys[i]]]
+    if (is.null(rows)) {
+      next
+    }
+    prediction[rows] <- .fit_predict(fits$linear_model[[i]], newdata[rows, , drop = FALSE])
+    imputed[rows] <- isTRUE(fits[["imputed"]][i])
+  }
+  dplyr::mutate(newdata, prediction = prediction, imputed = imputed)
+}
+
+#' @rdname dot-model_predict
+#' @noRd
+#' @export
+.model_predict.ModelFirth <- function(model, newdata) .model_predict.Model(model, newdata)
+
+#' @rdname dot-model_predict
+#' @noRd
+#' @export
+.model_predict.ModelLimma <- function(model, newdata) {
+  dummy <- model$dummy_model
+  feature <- match(.feature_key(newdata, model$feature_id), .feature_key(model$rowdata, model$feature_id))
+  known <- !is.na(feature)
+  for (variable in names(dummy$xlevels)) {
+    known <- known & as.character(newdata[[variable]]) %in% dummy$xlevels[[variable]]
+  }
+  prediction <- rep(NA_real_, nrow(newdata))
+  if (any(known)) {
+    design <- stats::model.matrix(
+      stats::delete.response(stats::terms(dummy)),
+      newdata[known, , drop = FALSE],
+      xlev = dummy$xlevels
+    )
+    coefficients <- model$fit$coefficients[feature[known], colnames(design), drop = FALSE]
+    prediction[known] <- rowSums(design * coefficients)
+  }
+  imputed <- .matrix_imputed_features(model)[feature]
+  dplyr::mutate(newdata, prediction = prediction, imputed = !is.na(imputed) & imputed)
+}
+
+#' @rdname dot-model_predict
+#' @noRd
+#' @export
+.model_predict.NULL <- function(model, newdata) .model_not_available()

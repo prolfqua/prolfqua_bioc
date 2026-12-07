@@ -2,7 +2,7 @@
 #'
 #' Analysis Configuration
 #' @description
-#' Analysis Configuration — holds all table annotations, hierarchy
+#' Analysis Configuration - holds all table annotations, hierarchy
 #' definitions, factor definitions, and analysis parameters in a single
 #' flat object.
 #'
@@ -10,7 +10,7 @@
 #' @return An R6 class generator.
 #' @export
 #' @examples
-#' istar <- sim_lfq_data_peptide_config()
+#' istar <- sim_lfq_data(level = "peptide")
 #' config <- istar$config
 #' stopifnot("AnalysisConfiguration" %in% class(config))
 #' stopifnot(length(config$hierarchy_keys()) > 0)
@@ -31,8 +31,6 @@ AnalysisConfiguration <- R6::R6Class(
     #' @field norm_value optional column with normalization values (e.g., Creatinine)
     norm_value = NULL,
 
-    #' @field isotope_label which column contains the isotope label (e.g. heavy or light), or light only if LFQ.
-    isotope_label = "isotopeLabel",
     #' @field ident_q_value column name with identification QValues (smaller better)
     ident_q_value = "qValue",
     #' @field ident_score column with identification score (larger better)
@@ -89,34 +87,35 @@ AnalysisConfiguration <- R6::R6Class(
     #' @description
     #' Get name of working intensity column
     get_response = function() {
-      return(tail(self$work_intensity, n = 1))
+      tail(self$work_intensity, n = 1)
     },
     #' @description
     #' Remove last name in array of working intensity column names
     pop_response = function() {
       res <- self$work_intensity[length(self$work_intensity)]
       self$work_intensity <- self$work_intensity[-length(self$work_intensity)]
-      return(res)
+      res
     },
 
     #' @description
     #' Get factor keys
     #' @return array with keys
     factor_keys = function() {
-      return(names(self$factors))
+      names(self$factors)
     },
     #' @description
-    #' Get factor keys till factorDepth
+    #' Get the first `factor_depth` factor keys
+    #' @return character vector of factor column names
     factor_keys_depth = function() {
       res <- head(self$factors, n = self$factor_depth)
-      return(names(res))
+      names(res)
     },
 
     #' @description
     #' get hierarchy keys
     #' @return array of column names
     hierarchy_keys = function() {
-      return(names(self$hierarchy))
+      names(self$hierarchy)
     },
 
     #' @description
@@ -136,11 +135,10 @@ AnalysisConfiguration <- R6::R6Class(
         self$file_name,
         names(self$factors),
         names(self$hierarchy),
-        self$isotope_label,
         self$sample_name,
         self$norm_value
       )
-      return(id_vars)
+      id_vars
     },
     #' @description
     #' get names of columns containing observations e.g. (intensity, qValue, mz or rt)
@@ -154,22 +152,25 @@ AnalysisConfiguration <- R6::R6Class(
         self$opt_se,
         self$nr_children
       )
-      return(value_vars)
+      value_vars
     },
     #' @description
     #' get names of columns with sample annotations
     #'
     annotation_vars = function() {
       annotation_vars <- c(self$file_name, self$sample_name, self$factor_keys(), self$norm_value)
-      return(annotation_vars)
+      annotation_vars
     }
   )
 )
 
 
-#' read minimal yaml to reconstruct configuration
-#' @param dd list with table and parameter elements as produced by R6_extract_values
-#' @return The computed result.
+#' Reconstruct a configuration from minimal YAML
+#'
+#' The inverse of [r6_extract_values()]: rebuilds an [AnalysisConfiguration] from the list read from a YAML file,
+#' in the current flat format or the older nested one. Unknown keys raise an error.
+#' @param dd list with table and parameter elements as produced by r6_extract_values
+#' @return an [AnalysisConfiguration] with the fields set from `dd`.
 #' @export
 #' @examples
 #'
@@ -184,27 +185,19 @@ AnalysisConfiguration <- R6::R6Class(
 #' )
 #' DEAconfig$ident_q_value <- "annotation_QValue"
 #' DEAconfig$set_response("Area")
-#' DEAconfig$isotope_label <- "Isotope.Label"
-#' configList <- prolfqua::R6_extract_values(DEAconfig)
+#' configList <- prolfqua::r6_extract_values(DEAconfig)
 #' stopifnot(class(configList) == "list")
-#' config <- list_to_AnalysisConfiguration(configList)
-#' all.equal(prolfqua::R6_extract_values(config), configList)
-list_to_AnalysisConfiguration <- function(dd) {
+#' config <- list_to_analysis_configuration(configList)
+#' all.equal(prolfqua::r6_extract_values(config), configList)
+list_to_analysis_configuration <- function(dd) {
   config <- AnalysisConfiguration$new()
+  fields <- names(Filter(function(x) !is.function(x) && !is.environment(x), as.list(config)))
   if (!is.null(dd$table)) {
-    # Old nested format (backwards compat)
-    for (i in names(dd$table)) {
-      config[[i]] <- dd$table[[i]]
-    }
-    if (!is.null(dd$parameter)) {
-      for (i in names(dd$parameter)) {
-        if (i %in% names(config)) {
-          config[[i]] <- dd$parameter[[i]]
-        }
-      }
-    }
+    .set_nested_configuration(config, dd, fields)
   } else {
     # New flat format
+    dd$isotope_label <- NULL
+    .assert_configuration_keys(setdiff(names(dd), "sep"), fields)
     for (i in names(dd)) {
       if (i != "sep") {
         config[[i]] <- dd[[i]]
@@ -214,45 +207,79 @@ list_to_AnalysisConfiguration <- function(dd) {
   if (!is.null(dd$sep)) {
     config$sep <- dd$sep
   }
-  return(config)
+  config
+}
+
+#' Set a configuration from the old nested format
+#'
+#' Keys of the `table` block must be configuration fields; keys of the `parameter` block that are not fields
+#' (for example method names) are skipped, as before.
+#' @param config AnalysisConfiguration to set
+#' @param dd list with `table` and `parameter` elements
+#' @param fields configuration fields
+#' @param call calling environment named in errors
+#' @return `config`, invisibly
+#' @noRd
+.set_nested_configuration <- function(config, dd, fields, call = rlang::caller_env()) {
+  # configurations stored before prolfqua became label-free carry the removed `isotope_label`
+  dd$table$isotope_label <- NULL
+  .assert_configuration_keys(names(dd$table), fields, call = call)
+  for (i in names(dd$table)) {
+    config[[i]] <- dd$table[[i]]
+  }
+  for (i in intersect(names(dd$parameter), fields)) {
+    config[[i]] <- dd$parameter[[i]]
+  }
+  invisible(config)
+}
+
+#' Abort unless every key names a field of AnalysisConfiguration
+#' @param keys list names to set on the configuration
+#' @param fields configuration fields
+#' @param call calling environment named in the error
+#' @noRd
+.assert_configuration_keys <- function(keys, fields, call = rlang::caller_env()) {
+  unknown <- setdiff(keys, fields)
+  if (length(unknown) > 0) {
+    abort_bad_argument(
+      "dd",
+      "name only AnalysisConfiguration fields",
+      not = paste0("unknown keys ", toString(unknown)),
+      call = call
+    )
+  }
 }
 
 
 #' Make reduced hierarchy configuration
-#' @export
-#' @keywords internal
 #' @param config AnalysisConfiguration
 #' @param work_intensity work intensity column
 #' @param hierarchy new reduced hierarchy
-#' @family configuration
 #' @return AnalysisConfiguration with reduced hierarchy
-#' @examples
-#' bb <- prolfqua::sim_lfq_data_peptide_config()
-#'
-#' red <- make_reduced_hierarchy_config(bb$config,
-#'  "testintensity",
-#'  bb$config$hierarchy[1])
-#' stopifnot(red$get_response() == "testintensity")
-#' stopifnot(length(red$hierarchy) == 1)
-make_reduced_hierarchy_config <- function(config, work_intensity, hierarchy) {
+#' @noRd
+.make_reduced_hierarchy_config <- function(config, work_intensity, hierarchy) {
   new_config <- config$clone(deep = TRUE)
   new_config$hierarchy <- hierarchy
   new_config$work_intensity <- work_intensity
-  return(new_config)
+  new_config
 }
 
 
 # Functions - Configuration ----
 #' Extract all value slots in an R6 object
+#'
+#' Turns an R6 object, such as an [AnalysisConfiguration], into a plain list that can be written to YAML;
+#' [list_to_analysis_configuration()] reads it back.
 #' @param r6class r6 class
 #' @family configuration
-#' @return The computed result.
+#' @return a named list with the value fields of `r6class`; fields holding other R6 objects become nested
+#'   lists, functions and environments are dropped.
 #' @export
 #' @examples
-#' bb <- sim_lfq_data_peptide_config()
-#' values <- R6_extract_values(bb$config)
+#' bb <- sim_lfq_data(level = "peptide")
+#' values <- r6_extract_values(bb$config)
 #' names(values)
-R6_extract_values <- function(r6class) {
+r6_extract_values <- function(r6class) {
   tmp <- vapply(r6class, function(x) class(x)[1], character(1))
   slots <- tmp[!tmp %in% c("environment", "function")]
   res <- list()
@@ -262,10 +289,10 @@ R6_extract_values <- function(r6class) {
       if (identical(val, r6class)) {
         next
       }
-      res[[i]] <- R6_extract_values(val)
+      res[[i]] <- r6_extract_values(val)
     } else {
       res[[i]] <- val
     }
   }
-  return(res)
+  res
 }

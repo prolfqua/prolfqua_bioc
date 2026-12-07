@@ -2,28 +2,28 @@
 
 #' Map ROPECA output to the standard contrast columns: beta-based significance
 #'
-#' becomes p.value and FDR; std.error = diff / statistic, sigma = mad.estimate,
+#' becomes p.value and FDR; std.error = estimate / statistic, sigma = mad.estimate,
 #' df = n_not_na, and a t-based 95% interval. `all = TRUE` appends the remaining
 #' ROPECA columns after the standard ones.
 #' @param res contrast result table
-#' @param subject_id column names identifying the modelled subjects
+#' @param feature_id column names identifying the modelled features
 #' @param all retain all diagnostic columns
 #' @noRd
-.ropeca_standard_columns <- function(res, subject_id, all = FALSE) {
+.ropeca_standard_columns <- function(res, feature_id, all = FALSE) {
   res <- dplyr::rename(res, p.value = "beta.based.significance", FDR = "FDR.beta.based.significance")
-  res$std.error <- ifelse(res$statistic != 0, res$diff / res$statistic, NA_real_)
+  res$std.error <- ifelse(.is_zero(res$statistic), NA_real_, res$estimate / res$statistic)
   res$sigma <- res$mad.estimate
   res$df <- res$n_not_na
   prqt <- stats::qt(0.975, df = pmax(res$df, 1))
-  res$conf.low <- res$diff - prqt * abs(res$std.error)
-  res$conf.high <- res$diff + prqt * abs(res$std.error)
+  res$conf.low <- res$estimate - prqt * abs(res$std.error)
+  res$conf.high <- res$estimate + prqt * abs(res$std.error)
   standard_cols <- c(
-    subject_id,
-    "modelName",
+    feature_id,
+    "model_name",
     "estimate_type",
     "contrast",
-    "avgAbd",
-    "diff",
+    "avg_abundance",
+    "estimate",
     "FDR",
     "statistic",
     "std.error",
@@ -38,18 +38,19 @@
 }
 
 #'
-#' ROPECA reproducibility-optimization method
+#' Protein contrasts from the median peptide p-value (PECA/ROPECA derivation)
 #'
-#' ROPECA optimizes the reproducibility of statistical testing
-#'  on peptide-level and aggregates the peptide-level changes
-#'   to determine differential protein-level expression.
+#' Aggregates peptide-level contrasts to the protein level. The protein fold change is the median peptide fold
+#' change; the protein p-value comes from the median of the signed peptide p-values, corrected with the beta
+#' distribution of the median of `n` uniform p-values (`n` peptides, at most 10). This follows the
+#' peptide-median method of PECA and ROPECA (Suomi and Elo 2017); unlike ROPECA, the peptide statistics are not
+#' reproducibility-optimized (no ROTS). `ContrastsROPECANestedFacade` lists the differences and compares the
+#' result with PECA.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
 #'
-#' istar <- prolfqua::sim_lfq_data_peptide_config(Nprot=20)
+#' istar <- prolfqua::sim_lfq_data(level = "peptide", n_proteins=20)
 #' istar_data <- istar$data
 #' modelFunction <-
 #'   strategy_lm("abundance  ~ group_")
@@ -61,7 +62,7 @@
 #' mod <- build_model(
 #'  pepIntensity,
 #'  modelFunction,
-#'  subject_id = config$hierarchy_keys_depth())
+#'  feature_id = config$hierarchy_keys_depth())
 #'
 #'  Contr <- c("AvsCtrl" = "group_A - group_Ctrl")
 #'
@@ -75,13 +76,14 @@
 #'  contrast <- prolfqua::ContrastsROPECA$new(contr)
 #'  tmp <- contrast$get_contrasts()
 #'  dim(tmp)
-#'  pl <- contrast$get_Plotter()
+#'  pl <- contrast$get_plotter()
 #'  contrast$to_wide()
 #'  contrast$get_linfct()
 #'  contrast$get_contrast_sides()
 #'  pl$histogram()
 #'  pl$ma_plot()
 #'
+#' @noRd
 ContrastsROPECA <- R6::R6Class(
   "ContrastsROPECA",
   inherit = ContrastsInterface,
@@ -92,8 +94,8 @@ ContrastsROPECA <- R6::R6Class(
     contrast_result = NULL,
     #' @field model_name model name
     model_name = character(),
-    #' @field subject_id columns with protein ID's
-    subject_id = character(),
+    #' @field feature_id columns with protein ID's
+    feature_id = character(),
     #' @field p.adjust method to use for p.value adjustment
     p.adjust = NULL,
     #' @description
@@ -103,11 +105,11 @@ ContrastsROPECA <- R6::R6Class(
     #' @param p.adjust function to use for p.value adjustment
     initialize = function(Contrast, model_name = "ROPECA", p.adjust = prolfqua::adjust_p_values) {
       self$Contrast <- Contrast
-      if (length(Contrast$subject_id) <= 1) {
-        abort_bad_argument("Contrast", "hold peptide-level contrasts, with more than one `subject_id` column")
+      if (length(Contrast$feature_id) <= 1) {
+        abort_bad_argument("Contrast", "hold peptide-level contrasts, with more than one `feature_id` column")
       }
       self$model_name <- model_name
-      self$subject_id <- Contrast$subject_id
+      self$feature_id <- Contrast$feature_id
       self$p.adjust <- p.adjust
     },
     #' @description
@@ -124,24 +126,21 @@ ContrastsROPECA <- R6::R6Class(
     },
     #' @description
     #' get contrasts
-    #' @seealso \code{\link{summary_ROPECA_median_p_scaled}}
     #' @param all should all columns be returned (default FALSE)
-    #' @param global use a global linear function (determined by get_linfct)
     #' @return data.frame
     get_contrasts = function(all = FALSE) {
       if (is.null(self$contrast_result)) {
         contrast_result <- self$Contrast$get_contrasts(all = FALSE)
 
-        contrast_result <- summary_ROPECA_median_p_scaled(
+        contrast_result <- .summary_ropeca_median_p_scaled(
           contrast_result,
           contrast = "contrast",
-          subject_id = self$subject_id[length(self$subject_id) - 1],
-          estimate = "diff",
+          feature_id = self$feature_id[length(self$feature_id) - 1],
+          estimate = "estimate",
           statistic = "statistic",
           p.value = "p.value",
           max.n = 10
         )
-        contrast_result <- dplyr::rename(contrast_result, diff = "estimate")
         contrast_result <- self$p.adjust(
           contrast_result,
           column = "beta.based.significance",
@@ -166,7 +165,7 @@ ContrastsROPECA <- R6::R6Class(
             "n_not_na",
             "mad.estimate",
             "n.beta",
-            "isSingular",
+            "is_singular",
             "median.p.scaled",
             "median.p.value",
             "FDR.median.p.value"
@@ -174,46 +173,46 @@ ContrastsROPECA <- R6::R6Class(
         )
       }
 
-      return(res)
+      res
     },
     #' @description
     #' get \code{\link{ContrastsPlotter}}
     #' @return \code{\link{ContrastsPlotter}}
     #' @param fdr_threshold FDR threshold
     #' @param fc_threshold FC threshold
-    get_Plotter = function(fdr_threshold = 0.1, fc_threshold = 2) {
+    get_plotter = function(fdr_threshold = 0.1, fc_threshold = 2) {
       contrast_result <- self$get_contrasts()
       res <- ContrastsPlotter$new(
         contrast_result,
-        subject_id = self$subject_id[1],
-        fcthresh = fc_threshold,
+        feature_id = self$feature_id[1],
+        fc_threshold = fc_threshold,
         volcano = list(list(score = "FDR.beta.based.significance", thresh = fdr_threshold)),
         histogram = list(
           list(score = "beta.based.significance", breaks = seq(0, 1, by = 0.05)),
           list(score = "FDR.beta.based.significance", breaks = seq(0, 1, by = 0.05))
         )
       )
-      return(res)
+      res
     },
     #' @description convert to wide format
     #' @param columns value column default beta.based.significance
     #' @return data.frame
     to_wide = function(columns = c("beta.based.significance", "FDR.beta.based.significance")) {
       contrast_minimal <- self$get_contrasts()
-      contrasts_wide <- pivot_model_contrasts_to_wide(
+      contrasts_wide <- .pivot_contrasts_to_wide(
         contrast_minimal,
-        subject_id = self$subject_id[length(self$subject_id) - 1],
-        columns = c("diff", columns),
+        feature_id = self$feature_id[length(self$feature_id) - 1],
+        columns = c("estimate", columns),
         contrast = "contrast"
       )
-      return(contrasts_wide)
+      contrasts_wide
     }
   )
 )
 
 # ROPECA V2 -----
 
-#' Gauss-Hermite rule for E[f(W)], W ~ N(0, 1), by the Golub-Welsch eigen
+#' Gauss-Hermite rule for E\[f(W)\], W ~ N(0, 1), by the Golub-Welsch eigen
 #'
 #' decomposition of the Jacobi matrix of the probabilists' Hermite polynomials.
 #' @param n number of Gauss-Hermite quadrature nodes
@@ -357,13 +356,13 @@ ContrastsROPECA <- R6::R6Class(
 #' Correlation of peptides within a protein, estimated once per dataset from the
 #'
 #' residuals of the peptide models, pooled over proteins with at least two
-#' peptides, clamped to [0, 0.95].
-#' @param model_df table with one fitted model and diagnostics per subject
-#' @param subject_id column names identifying the modelled subjects
+#' peptides, clamped to \[0, 0.95\].
+#' @param model_df table with one fitted model and diagnostics per feature
+#' @param feature_id column names identifying the modelled features
 #' @param sample_col sample identifier column
 #' @noRd
-.ropeca_v2_rho <- function(model_df, subject_id, sample_col) {
-  protein_cols <- subject_id[-length(subject_id)]
+.ropeca_v2_rho <- function(model_df, feature_id, sample_col) {
+  protein_cols <- feature_id[-length(feature_id)]
   fitted <- model_df[model_df$has_model_fit, , drop = FALSE]
   peptides <- purrr::map2(
     fitted$linear_model,
@@ -390,74 +389,74 @@ ContrastsROPECA <- R6::R6Class(
   }
 }
 
-#' Protein-level ROPECA V2 contrasts from peptide-level contrasts with columns diff,
+#' Protein-level ROPECA V2 contrasts from peptide-level contrasts with columns estimate,
 #'
-#' statistic, df and avgAbd.
+#' statistic, df and avg_abundance.
 #' @param peptide_contrasts peptide-level contrast table
 #' @param protein_cols column names identifying parent proteins
 #' @param rho within-protein peptide correlation
 #' @noRd
 .ropeca_v2_protein_contrasts <- function(peptide_contrasts, protein_cols, rho) {
+  # rows with NA (or NaN) estimate, statistic or df are dropped here, so mad() and median() below see no NA
   peptides <- peptide_contrasts |>
-    dplyr::filter(!is.na(.data$diff), !is.na(.data$statistic), !is.na(.data$df)) |>
+    dplyr::filter(!is.na(.data$estimate), !is.na(.data$statistic), !is.na(.data$df)) |>
     dplyr::mutate(z = .peptide_z(.data$statistic, .data$df))
-  # sigma is computed before diff is replaced by its median
+  # sigma is computed before estimate is replaced by its median
   res <- peptides |>
     dplyr::group_by(dplyr::across(dplyr::all_of(c(protein_cols, "contrast")))) |>
     dplyr::summarise(
-      avgAbd = stats::median(.data$avgAbd, na.rm = TRUE),
-      sigma = stats::mad(.data$diff),
-      diff = stats::median(.data$diff),
+      avg_abundance = stats::median(.data$avg_abundance, na.rm = TRUE),
+      sigma = stats::mad(.data$estimate),
+      estimate = stats::median(.data$estimate),
       median_z = stats::median(.data$z),
       n_peptides = dplyr::n(),
       .groups = "drop"
     )
   res$p.value <- .ropeca_v2_pvalue(res$median_z, res$n_peptides, rho)
   res$statistic <- sign(res$median_z) * stats::qnorm(res$p.value / 2, lower.tail = FALSE)
-  res$std.error <- ifelse(res$statistic != 0, abs(res$diff / res$statistic), NA_real_)
+  res$std.error <- ifelse(.is_zero(res$statistic), NA_real_, abs(res$estimate / res$statistic))
   res$df <- Inf
-  res$conf.low <- res$diff - stats::qnorm(0.975) * res$std.error
-  res$conf.high <- res$diff + stats::qnorm(0.975) * res$std.error
+  res$conf.low <- res$estimate - stats::qnorm(0.975) * res$std.error
+  res$conf.high <- res$estimate + stats::qnorm(0.975) * res$std.error
   res$rho <- rho
   res
 }
 
 #' ROPECA V2: median peptide z-score with a correlation-aware null
 #'
-#' Summarises peptide-level contrasts per protein like \code{\link{ContrastsROPECA}},
+#' Summarises peptide-level contrasts per protein like \code{ContrastsROPECA},
 #' but tests the median peptide z-score against its exact null distribution: the
 #' median of n standard normal scores with pairwise correlation \code{rho}. The
 #' protein p-values are uniform under the null for any number of peptides, and
 #' correlated peptides do not make proteins with many peptides more significant.
-#' \code{\link{ContrastsROPECAV2NestedFacade}} estimates \code{rho} from the peptide
+#' \code{ContrastsROPECAV2NestedFacade} estimates \code{rho} from the peptide
 #' model residuals.
 #'
 #' Each peptide t-statistic is converted to the standard normal score with the
-#' same tail probability. \code{diff} is the median peptide fold change,
+#' same tail probability. \code{estimate} is the median peptide fold change,
 #' \code{statistic} the normal score with the protein's two-sided p-value,
-#' \code{std.error} = \code{|diff / statistic|}, \code{df} = \code{Inf}, and
+#' \code{std.error} = \code{|estimate / statistic|}, \code{df} = \code{Inf}, and
 #' \code{conf.low}, \code{conf.high} the matching normal 95\% interval;
 #' \code{sigma} is the MAD of the peptide fold changes.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
 #' @examples
-#' istar <- sim_lfq_data_peptide_config(Nprot = 20)
+#' istar <- sim_lfq_data(level = "peptide", n_proteins = 20)
 #' config <- istar$config$clone(deep = TRUE)
 #' config$hierarchy_depth <- 2
 #' mod <- build_model(
 #'   istar$data,
 #'   strategy_lm("abundance ~ group_"),
-#'   subject_id = config$hierarchy_keys_depth()
+#'   feature_id = config$hierarchy_keys_depth()
 #' )
 #' contrasts <- c("AvsCtrl" = "group_A - group_Ctrl")
 #' peptide_contrasts <- ContrastsModerated$new(Contrasts$new(mod, contrasts))
 #' ropeca2 <- ContrastsROPECAV2$new(peptide_contrasts, rho = 0.2)
 #' head(ropeca2$get_contrasts())
 #' ropeca2$to_wide()
-#' pl <- ropeca2$get_Plotter()
+#' pl <- ropeca2$get_plotter()
 #' pl$volcano()
+#' @noRd
 ContrastsROPECAV2 <- R6::R6Class(
   "ContrastsROPECAV2",
   inherit = ContrastsInterface,
@@ -470,25 +469,25 @@ ContrastsROPECAV2 <- R6::R6Class(
     contrast_result = NULL,
     #' @field model_name model name
     model_name = character(),
-    #' @field subject_id peptide-level subject columns; the protein columns are all but the last
-    subject_id = character(),
+    #' @field feature_id peptide-level feature columns; the protein columns are all but the last
+    feature_id = character(),
     #' @field p.adjust method to use for p.value adjustment
     p.adjust = NULL,
     #' @description
     #' initialize
-    #' @param Contrast peptide-level contrasts with columns \code{diff}, \code{statistic} and \code{df}
+    #' @param Contrast peptide-level contrasts with columns \code{estimate}, \code{statistic} and \code{df}
     #' @param rho correlation of the peptides of a protein, in [0, 1)
     #' @param model_name default ROPECAV2
     #' @param p.adjust function to use for p.value adjustment
     initialize = function(Contrast, rho, model_name = "ROPECAV2", p.adjust = prolfqua::adjust_p_values) {
-      if (length(Contrast$subject_id) < 2) {
-        abort_bad_argument("Contrast", "have peptide-level subject_id (parent and child keys)")
+      if (length(Contrast$feature_id) < 2) {
+        abort_bad_argument("Contrast", "have peptide-level feature_id (parent and child keys)")
       }
       .assert_peptide_correlation(rho)
       self$Contrast <- Contrast
       self$rho <- rho
       self$model_name <- model_name
-      self$subject_id <- Contrast$subject_id
+      self$feature_id <- Contrast$feature_id
       self$p.adjust <- p.adjust
     },
     #' @description
@@ -517,11 +516,11 @@ ContrastsROPECAV2 <- R6::R6Class(
       }
       standard <- c(
         protein_cols,
-        "modelName",
+        "model_name",
         "estimate_type",
         "contrast",
-        "avgAbd",
-        "diff",
+        "avg_abundance",
+        "estimate",
         "FDR",
         "statistic",
         "std.error",
@@ -541,11 +540,11 @@ ContrastsROPECAV2 <- R6::R6Class(
     #' @return \code{\link{ContrastsPlotter}}
     #' @param fdr_threshold FDR threshold
     #' @param fc_threshold FC threshold
-    get_Plotter = function(fdr_threshold = 0.1, fc_threshold = 2) {
+    get_plotter = function(fdr_threshold = 0.1, fc_threshold = 2) {
       ContrastsPlotter$new(
         self$get_contrasts(),
-        subject_id = private$protein_cols(),
-        fcthresh = fc_threshold,
+        feature_id = private$protein_cols(),
+        fc_threshold = fc_threshold,
         volcano = list(list(score = "FDR", thresh = fdr_threshold)),
         histogram = list(
           list(score = "p.value", breaks = seq(0, 1, by = 0.05)),
@@ -557,17 +556,17 @@ ContrastsROPECAV2 <- R6::R6Class(
     #' @param columns value columns, default \code{c("p.value", "FDR")}
     #' @return data.frame
     to_wide = function(columns = c("p.value", "FDR")) {
-      pivot_model_contrasts_to_wide(
+      .pivot_contrasts_to_wide(
         self$get_contrasts(),
-        subject_id = private$protein_cols(),
-        columns = c("diff", columns),
+        feature_id = private$protein_cols(),
+        columns = c("estimate", columns),
         contrast = "contrast"
       )
     }
   ),
   private = list(
     protein_cols = function() {
-      self$subject_id[-length(self$subject_id)]
+      self$feature_id[-length(self$feature_id)]
     }
   )
 )

@@ -2,7 +2,7 @@
 % Please edit documentation in R/LFQDataAggregator.R
 \name{AggregateLimpa}
 \alias{AggregateLimpa}
-\title{AggregateLimpa}
+\title{Aggregate or impute intensities with limpa's DPC quantification}
 \value{
 An R6 class generator.
 }
@@ -14,34 +14,44 @@ aggregation using \code{limpa::dpcQuantByRow}.
 
 The output LFQData contains three value columns:
 \itemize{
-  \item intensity (\code{"limpa"}) — protein-level log-expression (complete, no NAs)
-  \item standard error (in \code{config$opt_se}) — per-protein, per-sample posterior SEs
-  \item observation count (in \code{config$nr_children}) — number of observed precursors
+\item intensity (\code{"limpa"}) - protein-level log-expression (complete, no NAs)
+\item standard error (in \code{config$opt_se}) - per-protein, per-sample posterior SEs
+\item observation count (in \code{config$nr_children}) - number of observed precursors
 }
+
+limpa's iterative steps run with limpa's defaults: \code{limpa::dpc()} estimates the detection probability curve
+in 2 iterations on a subset of 2000 rows, and \code{limpa::dpcQuant()} optimises each protein with its own
+settings. Only the slope bound \code{dpc_slope} is exposed. limpa returns no convergence status for these fits, so
+a changed setting could not be checked; the fit status of limpa analyses reports \code{not_converged} as NA.
 }
 \examples{
-istar <- prolfqua::sim_lfq_data_peptide_config()
+\dontshow{if (requireNamespace("limpa", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+istar <- prolfqua::sim_lfq_data(level = "peptide")
 lfqdata <- LFQData$new(istar$data, istar$config)
-lfqdata <- lfqdata$get_Transformer()$log2()$lfq
 
-agg <- AggregateLimpa$new(lfqdata, "protein")
+agg <- lfqdata$get_aggregator("limpa", prefix = "protein")
 agg$aggregate()
 agg$lfq_agg$data_wide()
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 Other LFQData:
+\code{\link{AggregateLinearModel}},
 \code{\link{AggregateMedpolish}},
-\code{\link{AggregateRlm}},
 \code{\link{AggregateTopN}},
 \code{\link{AggregatorBase}},
 \code{\link{LFQData}},
 \code{\link{LFQDataPlotter}},
 \code{\link{LFQDataStats}},
 \code{\link{LFQDataSummariser}},
-\code{\link[=LFQDataToSummarizedExperiment]{LFQDataToSummarizedExperiment()}},
-\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}}
+\code{\link[=lfqdata_from_wide]{lfqdata_from_wide()}},
+\code{\link[=lfqdata_to_summarized_experiment]{lfqdata_to_summarized_experiment()}},
+\code{\link[=plot.LFQData]{plot.LFQData()}},
+\code{\link[=transform_lfqdata]{transform_lfqdata()}},
+\code{\link[=transform_response]{transform_response()}}
 }
 \concept{LFQData}
+\keyword{internal}
 \section{Super class}{
 \code{\link[prolfqua:AggregatorBase]{AggregatorBase}} -> \code{AggregateLimpa}
 }

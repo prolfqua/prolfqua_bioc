@@ -2,25 +2,28 @@
 % Please edit documentation in R/utilities.R
 \name{volcano_plotly}
 \alias{volcano_plotly}
-\title{volcano plotly}
+\title{Interactive volcano plots with plotly}
 \usage{
 volcano_plotly(
-  .data,
-  effect = "fc",
-  significance = "BFDR",
-  contrast = "condition",
-  proteinID = "Prey",
-  color = "modelName",
+  data,
+  effect = "estimate",
+  significance = "FDR",
+  contrast = "contrast",
+  feature_id = "protein_Id",
+  color = "model_name",
   palette = NULL,
   xintercept = c(-2, 2),
   yintercept = 0.1,
   minsignificance = NULL,
   title_size = 25,
-  group = "BB"
+  crosstalk_group = "contrast_plots",
+  proteinID,
+  group,
+  .data
 )
 }
 \arguments{
-\item{.data}{data frame}
+\item{data}{data frame}
 
 \item{effect}{effect size x-axis}
 
@@ -28,7 +31,7 @@ volcano_plotly(
 
 \item{contrast}{column with contrast labels}
 
-\item{proteinID}{column with protein ids}
+\item{feature_id}{column with the feature ids}
 
 \item{color}{column used for colouring points}
 
@@ -44,24 +47,31 @@ with the smallest positive observed value in the same score column.}
 
 \item{title_size}{font size of the subplot title annotation}
 
-\item{group}{crosstalk group name for linked brushing}
+\item{crosstalk_group}{crosstalk group linking the plots with other widgets (brushing)}
+
+\item{proteinID, group, .data}{deprecated; use \code{feature_id}, \code{crosstalk_group} and \code{data}}
 }
 \value{
-The requested plot, table, or transformed object.
+A list of plotly objects, one per contrast; combine them with \code{plotly::subplot()}.
 }
 \description{
-volcano plotly
+One interactive volcano plot per contrast; points are linked across the plots with crosstalk, so selecting a
+protein highlights it in every contrast.
 }
 \examples{
 \dontshow{if (requireNamespace("plotly", quietly = TRUE) && requireNamespace("crosstalk", quietly = TRUE)) withAutoprint(\{ # examplesIf}
 
 data <- data.frame(fc = c(-1,0,1,2,8), BFDR = c(0.01,1, 0.01, 0.005,0),
-condition = rep("A",5), Prey = LETTERS[1:5], modelName = c("A","A","B","A","A"))
+condition = rep("A",5), Prey = LETTERS[1:5], model_name = c("A","A","B","A","A"))
 
 dataB <- data.frame(fc = c(-1,0,1,2,8), BFDR = c(0.01,1, 0.01, 0.005,0),
-condition = rep("B",5), Prey = LETTERS[1:5],modelName = c("A","A","B","B","B"))
+condition = rep("B",5), Prey = LETTERS[1:5],model_name = c("A","A","B","B","B"))
 data <- dplyr::bind_rows(data, dataB)
-bc <- volcano_plotly(data, xintercept = 1, yintercept= 0.01, palette = c(A = "black" , B = "red"))
+bc <- volcano_plotly(
+  data,
+  effect = "fc", significance = "BFDR", contrast = "condition", feature_id = "Prey",
+  xintercept = 1, yintercept = 0.01, palette = c(A = "black", B = "red")
+)
 bc |> plotly::subplot()
 \dontshow{\}) # examplesIf}
 }

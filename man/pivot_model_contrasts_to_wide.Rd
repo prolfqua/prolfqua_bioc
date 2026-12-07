@@ -2,132 +2,29 @@
 % Please edit documentation in R/tidyMS_contrasts.R
 \name{pivot_model_contrasts_to_wide}
 \alias{pivot_model_contrasts_to_wide}
-\title{pivot model contrasts matrix to wide format produced by `contrasts_linfct` and ...}
+\title{Pivot long-format model contrasts to wide format (deprecated)}
 \usage{
 pivot_model_contrasts_to_wide(
   model_interaction_contrasts,
-  subject_id = "protein_Id",
-  columns = c("estimate", "p.value", "p.value.adjusted"),
-  contrast = "lhs"
+  feature_id = "protein_Id",
+  columns = c("estimate", "p.value", "FDR"),
+  contrast = "contrast"
 )
 }
 \arguments{
 \item{model_interaction_contrasts}{data.frame with contrast results in long format}
 
-\item{subject_id}{column name(s) identifying subjects (e.g. protein_Id)}
+\item{feature_id}{column name(s) identifying features (e.g. protein_Id)}
 
 \item{columns}{character vector of value columns to pivot wide}
 
 \item{contrast}{column name containing contrast labels}
 }
 \value{
-Contrast definitions or contrast results.
+A tibble with one row per feature and one column per value column and contrast, named
+\verb{<column>.<contrast>}.
 }
 \description{
-pivot model contrasts matrix to wide format produced by `contrasts_linfct` and ...
+Deprecated: use the \code{to_wide()} method of the contrast objects.
 }
-\examples{
-
-# this function is used by the contrast classes to implement the to wide method
-contrast_df <- data.frame(
-  protein_Id = c("P1", "P1", "P2", "P2"),
-  lhs = c("A_vs_B", "C_vs_D", "A_vs_B", "C_vs_D"),
-  estimate = c(1.0, 0.5, -0.2, 0.7),
-  p.value = c(0.01, 0.2, 0.4, 0.05),
-  p.value.adjusted = c(0.02, 0.25, 0.4, 0.08)
-)
-pivot_model_contrasts_to_wide(contrast_df)
-
-}
-\seealso{
-Other modelling:
-\code{\link{AnovaExtractor}},
-\code{\link{Contrasts}},
-\code{\link{ContrastsDEqMSFacade}},
-\code{\link{ContrastsDEqMSVoomFacade}},
-\code{\link{ContrastsFacadeBase}},
-\code{\link{ContrastsFirth}},
-\code{\link{ContrastsFirthFacade}},
-\code{\link{ContrastsHurdleFacade}},
-\code{\link{ContrastsHurdleNestedFacade}},
-\code{\link{ContrastsLMFacade}},
-\code{\link{ContrastsLMImputeFacade}},
-\code{\link{ContrastsLimma}},
-\code{\link{ContrastsLimmaFacade}},
-\code{\link{ContrastsLimmaImputeFacade}},
-\code{\link{ContrastsLimmaVoomFacade}},
-\code{\link{ContrastsLimmaVoomImputeFacade}},
-\code{\link{ContrastsLimpaFacade}},
-\code{\link{ContrastsLimpaNestedFacade}},
-\code{\link{ContrastsLmerNestedFacade}},
-\code{\link{ContrastsModerated}},
-\code{\link{ContrastsModeratedDEqMS}},
-\code{\link{ContrastsPlotter}},
-\code{\link{ContrastsRLMFacade}},
-\code{\link{ContrastsROPECA}},
-\code{\link{ContrastsROPECANestedFacade}},
-\code{\link{ContrastsROPECAV2}},
-\code{\link{ContrastsROPECAV2NestedFacade}},
-\code{\link{ContrastsRfitFacade}},
-\code{\link{ContrastsRfitImputeFacade}},
-\code{\link{ContrastsTable}},
-\code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=LR_test]{LR_test()}},
-\code{\link{Model}},
-\code{\link{ModelFirth}},
-\code{\link{ModelLimma}},
-\code{\link{StrategyLM}},
-\code{\link{StrategyLimma}},
-\code{\link{StrategyLimpa}},
-\code{\link{StrategyLmer}},
-\code{\link{StrategyLogistf}},
-\code{\link{StrategyRLM}},
-\code{\link{StrategyRfit}},
-\code{\link[=build_contrast_analysis]{build_contrast_analysis()}},
-\code{\link[=build_model]{build_model()}},
-\code{\link[=build_model_glm_protein]{build_model_glm_protein()}},
-\code{\link[=build_model_impute]{build_model_impute()}},
-\code{\link[=build_model_limma]{build_model_limma()}},
-\code{\link[=build_model_limma_impute]{build_model_limma_impute()}},
-\code{\link[=build_model_limma_voom]{build_model_limma_voom()}},
-\code{\link[=build_model_limma_voom_impute]{build_model_limma_voom_impute()}},
-\code{\link[=build_model_limpa]{build_model_limpa()}},
-\code{\link[=build_model_logistf]{build_model_logistf()}},
-\code{\link[=compute_borrowed_variance]{compute_borrowed_variance()}},
-\code{\link[=compute_borrowed_variance_limma]{compute_borrowed_variance_limma()}},
-\code{\link[=compute_contrast]{compute_contrast()}},
-\code{\link[=compute_lmer_contrast]{compute_lmer_contrast()}},
-\code{\link[=df.residual.rfit_prolfqua]{df.residual.rfit_prolfqua()}},
-\code{\link[=get_anova_df]{get_anova_df()}},
-\code{\link[=get_complete_model_fit]{get_complete_model_fit()}},
-\code{\link[=get_p_values_pbeta]{get_p_values_pbeta()}},
-\code{\link[=group_label]{group_label()}},
-\code{\link[=impute_from_model]{impute_from_model()}},
-\code{\link[=impute_refit_singular]{impute_refit_singular()}},
-\code{\link[=linfct_from_model]{linfct_from_model()}},
-\code{\link[=linfct_matrix_contrasts]{linfct_matrix_contrasts()}},
-\code{\link[=list_facades]{list_facades()}},
-\code{\link[=lookup_facade]{lookup_facade()}},
-\code{\link[=merge_contrasts_results]{merge_contrasts_results()}},
-\code{\link[=model_analyse]{model_analyse()}},
-\code{\link[=model_summary]{model_summary()}},
-\code{\link[=moderated_p_deqms]{moderated_p_deqms()}},
-\code{\link[=moderated_p_deqms_long]{moderated_p_deqms_long()}},
-\code{\link[=moderated_p_limma]{moderated_p_limma()}},
-\code{\link[=new_imputed_model]{new_imputed_model()}},
-\code{\link[=nobs.rfit_prolfqua]{nobs.rfit_prolfqua()}},
-\code{\link{prolfqua_analysis_methods}},
-\code{\link[=register_facade]{register_facade()}},
-\code{\link[=sigma.rfit_prolfqua]{sigma.rfit_prolfqua()}},
-\code{\link[=sim_build_models_lm]{sim_build_models_lm()}},
-\code{\link[=sim_build_models_lmer]{sim_build_models_lmer()}},
-\code{\link[=sim_build_models_logistf]{sim_build_models_logistf()}},
-\code{\link[=sim_make_model_lm]{sim_make_model_lm()}},
-\code{\link[=sim_make_model_lmer]{sim_make_model_lmer()}},
-\code{\link[=strategy_limma]{strategy_limma()}},
-\code{\link[=strategy_limpa]{strategy_limpa()}},
-\code{\link[=strategy_logistf]{strategy_logistf()}},
-\code{\link[=summary_ROPECA_median_p_scaled]{summary_ROPECA_median_p_scaled()}},
-\code{\link[=vcov.rfit_prolfqua]{vcov.rfit_prolfqua()}}
-}
-\concept{modelling}
+\keyword{internal}

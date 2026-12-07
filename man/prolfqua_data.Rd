@@ -2,7 +2,7 @@
 % Please edit documentation in R/utilities.R
 \name{prolfqua_data}
 \alias{prolfqua_data}
-\title{load data from prolfqua}
+\title{Load a dataset from prolfqua}
 \usage{
 prolfqua_data(datastr, package = "prolfqua")
 }
@@ -12,10 +12,10 @@ prolfqua_data(datastr, package = "prolfqua")
 \item{package}{default prolfqua}
 }
 \value{
-The computed result.
+the dataset \code{datastr} of \code{package}, loaded without attaching it to the global environment.
 }
 \description{
-load data from prolfqua
+Returns a packaged dataset as a value instead of creating it in the calling environment, as \code{\link[utils:data]{utils::data()}} does.
 }
 \examples{
 ionstar <- prolfqua_data("data_ionstar")
@@ -26,7 +26,6 @@ Other data:
 \code{\link{PACKAGE_DATA}},
 \code{\link{data_checksummarizationrobust87}},
 \code{\link{data_checksummarizerobust69}},
-\code{\link{data_ionstar}},
-\code{\link{x5463yzwer453bbb}}
+\code{\link{data_ionstar}}
 }
 \concept{data}

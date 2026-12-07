@@ -8,46 +8,49 @@ lfqdata_from_wide(values, rowdata, annotation, config, prefix = "ms")
 }
 \arguments{
 \item{values}{a matrix (features in rows, samples in columns), stored under
-`config$get_response()`, or a named list of such matrices with identical
-dimensions and column names; list names are the value columns}
+\code{config$get_response()}, or a named list of such matrices with identical
+dimensions, row names and column names; list names are the value columns}
 
 \item{rowdata}{data.frame with one row per matrix row and the hierarchy key
-columns; the isotope label column is optional and set to `"light"` if absent}
+columns, which must identify each row uniquely}
 
-\item{annotation}{data.frame with one row per sample: `config$sample_name`
+\item{annotation}{data.frame with one row per sample: \code{config$sample_name}
 plus the file name and factor columns}
 
 \item{config}{AnalysisConfiguration describing the result}
 
-\item{prefix}{prefix passed to [LFQData]}
+\item{prefix}{prefix passed to \link{LFQData}}
 }
 \value{
 LFQData
 }
 \description{
-The inverse of [tidy_to_wide_config()]: feature x sample matrices, their row
-annotation and their sample annotation back to long-format LFQData. Row `i`
-of every matrix belongs to row `i` of `rowdata`; matrix column names are the
+The inverse of \code{LFQData$data_wide()}: feature x sample matrices, their row
+annotation and their sample annotation back to long-format LFQData. Row \code{i}
+of every matrix belongs to row \code{i} of \code{rowdata}; matrix column names are the
 sample names.
 }
 \examples{
-dd <- prolfqua::sim_lfq_data_peptide_config()
+dd <- prolfqua::sim_lfq_data(level = "peptide")
 lfqdata <- prolfqua::LFQData$new(dd$data, dd$config)
-wide <- tidy_to_wide_config(lfqdata, as.matrix = TRUE)
+wide <- lfqdata$data_wide(as.matrix = TRUE)
 back <- lfqdata_from_wide(wide$data, wide$rowdata, wide$annotation, lfqdata$get_config())
 stopifnot(nrow(back$data_long()) == nrow(lfqdata$data_long()))
 }
 \seealso{
 Other LFQData:
 \code{\link{AggregateLimpa}},
+\code{\link{AggregateLinearModel}},
 \code{\link{AggregateMedpolish}},
-\code{\link{AggregateRlm}},
 \code{\link{AggregateTopN}},
 \code{\link{AggregatorBase}},
 \code{\link{LFQData}},
 \code{\link{LFQDataPlotter}},
 \code{\link{LFQDataStats}},
 \code{\link{LFQDataSummariser}},
-\code{\link[=LFQDataToSummarizedExperiment]{LFQDataToSummarizedExperiment()}}
+\code{\link[=lfqdata_to_summarized_experiment]{lfqdata_to_summarized_experiment()}},
+\code{\link[=plot.LFQData]{plot.LFQData()}},
+\code{\link[=transform_lfqdata]{transform_lfqdata()}},
+\code{\link[=transform_response]{transform_response()}}
 }
 \concept{LFQData}

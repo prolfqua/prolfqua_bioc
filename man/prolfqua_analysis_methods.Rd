@@ -11,15 +11,16 @@
 \alias{formula.ContrastsFacadeBase}
 \alias{nobs.ContrastsFacadeBase}
 \alias{fitted.ContrastsFacadeBase}
+\alias{predict.ContrastsFacadeBase}
 \alias{residuals.ContrastsFacadeBase}
 \alias{plot.ContrastsFacadeBase}
 \title{Inspect a fitted prolfqua analysis}
 \usage{
-\method{print}{ContrastsFacadeBase}(x, ...)
+\method{print}{ContrastsFacadeBase}(x, digits = 3, ...)
 
 \method{summary}{ContrastsFacadeBase}(object, FDR_threshold = 0.05, diff_threshold = 1, ...)
 
-\method{print}{summary.ContrastsFacadeBase}(x, ...)
+\method{print}{summary.ContrastsFacadeBase}(x, digits = 3, ...)
 
 \method{coef}{ContrastsFacadeBase}(object, ...)
 
@@ -33,12 +34,23 @@
 
 \method{fitted}{ContrastsFacadeBase}(object, ...)
 
+\method{predict}{ContrastsFacadeBase}(object, newdata = NULL, ...)
+
 \method{residuals}{ContrastsFacadeBase}(object, ...)
 
-\method{plot}{ContrastsFacadeBase}(x, type = c("fitted", "volcano", "ma"), subject = NULL, level = 0.95, ...)
+\method{plot}{ContrastsFacadeBase}(
+  x,
+  type = c("fitted", "volcano", "ma"),
+  feature = NULL,
+  level = 0.95,
+  ...,
+  subject
+)
 }
 \arguments{
 \item{x, object}{a fitted analysis returned by \code{\link[=build_contrast_analysis]{build_contrast_analysis()}}.}
+
+\item{digits}{significant digits of the numbers printed by \code{print()} (default 3).}
 
 \item{...}{arguments passed to the volcano or MA plotter by \code{plot()};
 unused by the other methods.}
@@ -51,11 +63,16 @@ unused by the other methods.}
 
 \item{level}{confidence level, strictly between zero and one.}
 
+\item{newdata}{for \code{predict()}: data frame with the feature identifier and predictor columns; \code{NULL} (default)
+predicts every feature in every sample of the analysis input, including samples with missing responses.}
+
 \item{type}{plot type: fitted responses (default), FDR volcano or MA.
 Hurdle analyses default to volcano because they have two models.}
 
-\item{subject}{character vector of identifiers from the first model subject
-column for fitted plots; `NULL` selects up to six by FDR in the first contrast.}
+\item{feature}{character vector of identifiers from the first model feature
+column for fitted plots; \code{NULL} selects up to six by FDR in the first contrast.}
+
+\item{subject}{deprecated, use \code{feature}}
 }
 \value{
 \code{print()} returns its input invisibly. \code{summary()} returns a list of
@@ -63,32 +80,39 @@ class \code{summary.ContrastsFacadeBase}, with method, formula, fit status and a
 \code{per_contrast} table of estimated, missing, significant, up and down counts
 and median sigma and degrees of freedom when available.
 Matrix models report \code{NA} for singularity because it is not recorded by limma.
-\code{coef()} returns subject identifiers, term, estimate, standard error and df.
+\code{coef()} returns feature identifiers, term, estimate, standard error and df.
 \code{confint()} adds Wald t confidence limits (\code{conf.low}, \code{conf.high}).
 Limma uses moderated standard errors and degrees of freedom; Firth logistic
 fits use normal Wald intervals (infinite df). \code{formula()} returns the fitted
-model specification and \code{nobs()} returns a subject-keyed observation-count table.
+model specification and \code{nobs()} returns a feature-keyed observation-count table.
 Counts exclude LOD-filled responses. Combined hurdle results have no single
 coefficient table, formula or observation count; inspect their intensity
 and detection facades through \code{analysis$contrast} instead.
-\code{fitted()} and \code{residuals()} return subject, sample, factor and available
-child identifiers, \code{response}, \code{fitted} or \code{residual}, and a subject-level
+\code{fitted()} and \code{residuals()} return feature, sample, factor and available
+child identifiers, \code{response}, \code{fitted} or \code{residual}, and a feature-level
 \code{imputed} flag. Only observed responses from successful fits are included.
 Values use the fitting scale: transformed intensity or detection probability.
 Binomial responses are the fitted model's adjusted detection proportions;
 response residuals equal response minus fitted value. Hurdle results require
 selecting an intensity or detection component for these methods too.
 \code{plot()} returns a ggplot visibly. By default, observed responses and fitted
-cell means with confidence intervals are shown for six subjects selected by
+cell means with confidence intervals are shown for six features selected by
 the smallest FDR in the first contrast. Mixed-model means use fixed effects
 and Satterthwaite uncertainty; detection means and limits are probabilities.
 ROPECA displays one panel per peptide of each selected protein. Hurdle
 analyses default to the volcano plot; request a component for fitted plots.
-\code{vcov()} returns subject identifiers, \code{term}, \code{term2} and \code{covariance}.
+\code{vcov()} returns feature identifiers, \code{term}, \code{term2} and \code{covariance}.
 It uses backend covariance (borrowed for LOD refits) or, for matrix models,
-the moderated variance times the inverse of the per-subject weighted design
+the moderated variance times the inverse of the per-feature weighted design
 crossproduct. Failed matrix fits are omitted.
-Summary fit counts are not per-subject convergence diagnostics.
+\code{predict()} returns \code{newdata} with \code{prediction} on the fitting scale (probabilities for detection models;
+mixed models at population level, without random effects) and \code{imputed} (the feature's fit is a
+limit-of-detection refit). Hurdle results predict per component.
+The fit status counts features that did not converge (\code{not_converged}). Per feature, \code{converged} and
+\code{iterations} are columns of the model table: \code{analysis$model$model_df} for per-feature backends,
+\code{analysis$model$models$model_df} for \code{firth}; hurdle results keep one table per component
+(\code{analysis$contrast$intensity$model}, \code{analysis$contrast$detection$model}). Matrix backends (limma, deqms,
+limpa) keep no per-feature status.
 }
 \description{
 Standard R methods for results returned by \code{\link[=build_contrast_analysis]{build_contrast_analysis()}}.
@@ -97,7 +121,7 @@ without computing contrasts. Summaries evaluate the contrasts and report counts 
 FDR and absolute effect thresholds.
 }
 \examples{
-sim <- sim_lfq_data_protein_config(Nprot = 10, weight_missing = 0, seed = 42)
+sim <- sim_lfq_data(n_proteins = 10, weight_missing = 0, seed = 42)
 lfq <- LFQData$new(sim$data, sim$config)
 analysis <- build_contrast_analysis(lfq, "~ group_", c(A_vs_Ctrl = "group_A - group_Ctrl"))
 print(analysis)
@@ -114,93 +138,18 @@ plot(analysis, type = "volcano")
 }
 \seealso{
 Other modelling:
-\code{\link{AnovaExtractor}},
-\code{\link{Contrasts}},
-\code{\link{ContrastsDEqMSFacade}},
-\code{\link{ContrastsDEqMSVoomFacade}},
+\code{\link{ContrastsComparison}},
 \code{\link{ContrastsFacadeBase}},
-\code{\link{ContrastsFirth}},
-\code{\link{ContrastsFirthFacade}},
-\code{\link{ContrastsHurdleFacade}},
-\code{\link{ContrastsHurdleNestedFacade}},
-\code{\link{ContrastsLMFacade}},
-\code{\link{ContrastsLMImputeFacade}},
-\code{\link{ContrastsLimma}},
-\code{\link{ContrastsLimmaFacade}},
-\code{\link{ContrastsLimmaImputeFacade}},
-\code{\link{ContrastsLimmaVoomFacade}},
-\code{\link{ContrastsLimmaVoomImputeFacade}},
-\code{\link{ContrastsLimpaFacade}},
-\code{\link{ContrastsLimpaNestedFacade}},
-\code{\link{ContrastsLmerNestedFacade}},
-\code{\link{ContrastsModerated}},
-\code{\link{ContrastsModeratedDEqMS}},
 \code{\link{ContrastsPlotter}},
-\code{\link{ContrastsRLMFacade}},
-\code{\link{ContrastsROPECA}},
-\code{\link{ContrastsROPECANestedFacade}},
-\code{\link{ContrastsROPECAV2}},
-\code{\link{ContrastsROPECAV2NestedFacade}},
-\code{\link{ContrastsRfitFacade}},
-\code{\link{ContrastsRfitImputeFacade}},
-\code{\link{ContrastsTable}},
 \code{\link{INTERNAL_FUNCTIONS_BY_FAMILY}},
-\code{\link[=LR_test]{LR_test()}},
-\code{\link{Model}},
-\code{\link{ModelFirth}},
-\code{\link{ModelLimma}},
-\code{\link{StrategyLM}},
-\code{\link{StrategyLimma}},
-\code{\link{StrategyLimpa}},
-\code{\link{StrategyLmer}},
-\code{\link{StrategyLogistf}},
-\code{\link{StrategyRLM}},
-\code{\link{StrategyRfit}},
 \code{\link[=build_contrast_analysis]{build_contrast_analysis()}},
 \code{\link[=build_model]{build_model()}},
-\code{\link[=build_model_glm_protein]{build_model_glm_protein()}},
-\code{\link[=build_model_impute]{build_model_impute()}},
-\code{\link[=build_model_limma]{build_model_limma()}},
-\code{\link[=build_model_limma_impute]{build_model_limma_impute()}},
-\code{\link[=build_model_limma_voom]{build_model_limma_voom()}},
-\code{\link[=build_model_limma_voom_impute]{build_model_limma_voom_impute()}},
-\code{\link[=build_model_limpa]{build_model_limpa()}},
-\code{\link[=build_model_logistf]{build_model_logistf()}},
-\code{\link[=compute_borrowed_variance]{compute_borrowed_variance()}},
-\code{\link[=compute_borrowed_variance_limma]{compute_borrowed_variance_limma()}},
-\code{\link[=compute_contrast]{compute_contrast()}},
-\code{\link[=compute_lmer_contrast]{compute_lmer_contrast()}},
-\code{\link[=df.residual.rfit_prolfqua]{df.residual.rfit_prolfqua()}},
-\code{\link[=get_anova_df]{get_anova_df()}},
-\code{\link[=get_complete_model_fit]{get_complete_model_fit()}},
-\code{\link[=get_p_values_pbeta]{get_p_values_pbeta()}},
-\code{\link[=group_label]{group_label()}},
+\code{\link[=contrasts_table]{contrasts_table()}},
 \code{\link[=impute_from_model]{impute_from_model()}},
-\code{\link[=impute_refit_singular]{impute_refit_singular()}},
-\code{\link[=linfct_from_model]{linfct_from_model()}},
-\code{\link[=linfct_matrix_contrasts]{linfct_matrix_contrasts()}},
 \code{\link[=list_facades]{list_facades()}},
 \code{\link[=lookup_facade]{lookup_facade()}},
 \code{\link[=merge_contrasts_results]{merge_contrasts_results()}},
-\code{\link[=model_analyse]{model_analyse()}},
-\code{\link[=model_summary]{model_summary()}},
-\code{\link[=moderated_p_deqms]{moderated_p_deqms()}},
-\code{\link[=moderated_p_deqms_long]{moderated_p_deqms_long()}},
-\code{\link[=moderated_p_limma]{moderated_p_limma()}},
-\code{\link[=new_imputed_model]{new_imputed_model()}},
-\code{\link[=nobs.rfit_prolfqua]{nobs.rfit_prolfqua()}},
-\code{\link[=pivot_model_contrasts_to_wide]{pivot_model_contrasts_to_wide()}},
-\code{\link[=register_facade]{register_facade()}},
-\code{\link[=sigma.rfit_prolfqua]{sigma.rfit_prolfqua()}},
-\code{\link[=sim_build_models_lm]{sim_build_models_lm()}},
-\code{\link[=sim_build_models_lmer]{sim_build_models_lmer()}},
-\code{\link[=sim_build_models_logistf]{sim_build_models_logistf()}},
-\code{\link[=sim_make_model_lm]{sim_make_model_lm()}},
-\code{\link[=sim_make_model_lmer]{sim_make_model_lmer()}},
-\code{\link[=strategy_limma]{strategy_limma()}},
-\code{\link[=strategy_limpa]{strategy_limpa()}},
-\code{\link[=strategy_logistf]{strategy_logistf()}},
-\code{\link[=summary_ROPECA_median_p_scaled]{summary_ROPECA_median_p_scaled()}},
-\code{\link[=vcov.rfit_prolfqua]{vcov.rfit_prolfqua()}}
+\code{\link[=nested_model_test]{nested_model_test()}},
+\code{\link[=register_facade]{register_facade()}}
 }
 \concept{modelling}

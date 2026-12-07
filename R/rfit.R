@@ -19,8 +19,9 @@
 #' @return the rfit covariance matrix with row/column names set to the
 #'   coefficient names.
 #' @exportS3Method stats::vcov
+#' @noRd
 #' @family modelling
-#' @examples
+#' @examplesIf requireNamespace("Rfit", quietly = TRUE)
 #' fit <- strategy_rfit("Sepal.Length ~ Species")$model_fun(iris)
 #' vcov(fit)
 vcov.rfit_prolfqua <- function(object, ...) {
@@ -37,8 +38,9 @@ vcov.rfit_prolfqua <- function(object, ...) {
 #' @param ... ignored
 #' @return number of observations minus number of coefficients.
 #' @exportS3Method stats::df.residual
+#' @noRd
 #' @family modelling
-#' @examples
+#' @examplesIf requireNamespace("Rfit", quietly = TRUE)
 #' fit <- strategy_rfit("Sepal.Length ~ Species")$model_fun(iris)
 #' df.residual(fit)
 df.residual.rfit_prolfqua <- function(object, ...) {
@@ -56,8 +58,9 @@ df.residual.rfit_prolfqua <- function(object, ...) {
 #' @param ... ignored
 #' @return the rank-based scale estimate `tauhat`.
 #' @exportS3Method stats::sigma
+#' @noRd
 #' @family modelling
-#' @examples
+#' @examplesIf requireNamespace("Rfit", quietly = TRUE)
 #' fit <- strategy_rfit("Sepal.Length ~ Species")$model_fun(iris)
 #' sigma(fit)
 sigma.rfit_prolfqua <- function(object, ...) {
@@ -72,15 +75,14 @@ sigma.rfit_prolfqua <- function(object, ...) {
 #' (model frame, terms, \code{rfit_prolfqua} subclass) so it satisfies the same
 #' \code{coef()} / \code{vcov()} / \code{terms()} contract as \code{lm}.
 #'
-#' Unlike \code{\link{StrategyLM}}, \code{rfit} takes no observation weights, so
+#' Unlike \code{StrategyLM}, \code{rfit} takes no observation weights, so
 #' \code{nr_children} weighting is not supported by this backend.
 #'
 #' @return An R6 class generator.
-#' @export
-#' @family modelling
-#' @examples
+#' @examplesIf requireNamespace("Rfit", quietly = TRUE)
 #' strat <- StrategyRfit$new("Intensity ~ condition", model_name = "parallel design")
 #' strat$formula
+#' @noRd
 StrategyRfit <- R6::R6Class(
   "StrategyRfit",
   inherit = StrategyBase,
@@ -89,18 +91,17 @@ StrategyRfit <- R6::R6Class(
     #'   \code{df.residual()} and \code{sigma()} of the augmented fit.
     #' @param modelstr model formula string
     #' @param model_name name of model
-    initialize = function(modelstr, model_name = "rfit") {
-      super$initialize(modelstr, model_name)
+    #' @param control named list of convergence controls, see \code{strategy_rfit}
+    initialize = function(modelstr, model_name = "rfit", control = list()) {
+      super$initialize(modelstr, model_name, control = control)
     }
   ),
   private = list(
-    prepare = function(x) {
-      rlang::check_installed("Rfit", reason = "for the rfit backend.")
-      x
-    },
+    control_defaults = function() list(maxit = 200, reltol = .Machine$double.eps^(3 / 4)),
+    check_packages = function() rlang::check_installed("Rfit", reason = "for the rfit backend."),
     # Fit rfit, augmenting the fit so the classic contrast path can introspect it.
     fit = function(x) {
-      fit <- Rfit::rfit(self$formula, data = x)
+      fit <- Rfit::rfit(self$formula, data = x, control = self$control)
       # When the rank fit is no better than the intercept-only model,
       # `Rfit::rfit()` falls back to `bhat0 <- c(median(y), rep(0, p))`,
       # an UNNAMED coefficient vector at full QR rank. The names matter:
@@ -132,16 +133,17 @@ StrategyRfit <- R6::R6Class(
 
 #' Create rank-based regression strategy
 #'
-#' Convenience wrapper that creates a \code{\link{StrategyRfit}} object.
-#' @rdname strategy
-#' @export
-#' @family modelling
-#' @return a \code{\link{StrategyRfit}} object
-#' @examples
+#' Convenience wrapper that creates a \code{StrategyRfit} object.
+#' @return a \code{StrategyRfit} object
+#' @examplesIf requireNamespace("Rfit", quietly = TRUE)
 #' tmp <- strategy_rfit("Intensity ~ condition", model_name = "parallel design")
 #' tmp$formula
-strategy_rfit <- function(modelstr, model_name = "rfit") {
-  StrategyRfit$new(modelstr, model_name)
+#' @param control for \code{strategy_rfit()}: \code{maxit} (default 200) and \code{reltol} (default
+#'   \code{.Machine$double.eps^(3/4)}) of the \code{optim} minimisation of Jaeckel's dispersion, Rfit's own defaults;
+#'   relative, so independent of the intensity scale.
+#' @noRd
+strategy_rfit <- function(modelstr, model_name = "rfit", control = list()) {
+  StrategyRfit$new(modelstr, model_name, control = control)
 }
 
 #' Number of observations in an augmented rfit fit
@@ -149,8 +151,9 @@ strategy_rfit <- function(modelstr, model_name = "rfit") {
 #' @param ... ignored
 #' @return Number of fitted observations, excluding omitted rows.
 #' @exportS3Method stats::nobs
+#' @noRd
 #' @family modelling
-#' @examples
+#' @examplesIf requireNamespace("Rfit", quietly = TRUE)
 #' fit <- strategy_rfit("Sepal.Length ~ Species")$model_fun(iris)
 #' stats::nobs(fit)
 nobs.rfit_prolfqua <- function(object, ...) {
