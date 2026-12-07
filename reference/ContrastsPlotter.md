@@ -1,6 +1,9 @@
-# plot contrasts
+# Plot contrasts
 
-plot contrasts
+Volcano plots, MA plots, histograms of p-values and fold changes, score
+plots and threshold bar plots for a table of contrasts with one row per
+feature and contrast. Obtained from `$get_plotter()` of any contrast
+object.
 
 ## Value
 
@@ -9,134 +12,47 @@ An R6 class generator.
 ## See also
 
 Other modelling:
-[`AnovaExtractor`](https://fgcz.github.io/prolfqua/reference/AnovaExtractor.md),
-[`Contrasts`](https://fgcz.github.io/prolfqua/reference/Contrasts.md),
-[`ContrastsDEqMSFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsDEqMSFacade.md),
-[`ContrastsDEqMSVoomFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsDEqMSVoomFacade.md),
+[`ContrastsComparison`](https://fgcz.github.io/prolfqua/reference/ContrastsComparison.md),
 [`ContrastsFacadeBase`](https://fgcz.github.io/prolfqua/reference/ContrastsFacadeBase.md),
-[`ContrastsFirth`](https://fgcz.github.io/prolfqua/reference/ContrastsFirth.md),
-[`ContrastsFirthFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsFirthFacade.md),
-[`ContrastsHurdleFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsHurdleFacade.md),
-[`ContrastsHurdleNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsHurdleNestedFacade.md),
-[`ContrastsLMFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLMFacade.md),
-[`ContrastsLMImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLMImputeFacade.md),
-[`ContrastsLimma`](https://fgcz.github.io/prolfqua/reference/ContrastsLimma.md),
-[`ContrastsLimmaFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaFacade.md),
-[`ContrastsLimmaImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaImputeFacade.md),
-[`ContrastsLimmaVoomFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaVoomFacade.md),
-[`ContrastsLimmaVoomImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaVoomImputeFacade.md),
-[`ContrastsLimpaFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimpaFacade.md),
-[`ContrastsLimpaNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimpaNestedFacade.md),
-[`ContrastsLmerNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLmerNestedFacade.md),
-[`ContrastsModerated`](https://fgcz.github.io/prolfqua/reference/ContrastsModerated.md),
-[`ContrastsModeratedDEqMS`](https://fgcz.github.io/prolfqua/reference/ContrastsModeratedDEqMS.md),
-[`ContrastsRLMFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRLMFacade.md),
-[`ContrastsROPECA`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECA.md),
-[`ContrastsROPECANestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECANestedFacade.md),
-[`ContrastsROPECAV2`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECAV2.md),
-[`ContrastsROPECAV2NestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECAV2NestedFacade.md),
-[`ContrastsRfitFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRfitFacade.md),
-[`ContrastsRfitImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRfitImputeFacade.md),
-[`ContrastsTable`](https://fgcz.github.io/prolfqua/reference/ContrastsTable.md),
 [`INTERNAL_FUNCTIONS_BY_FAMILY`](https://fgcz.github.io/prolfqua/reference/INTERNAL_FUNCTIONS_BY_FAMILY.md),
-[`LR_test()`](https://fgcz.github.io/prolfqua/reference/LR_test.md),
-[`Model`](https://fgcz.github.io/prolfqua/reference/Model.md),
-[`ModelFirth`](https://fgcz.github.io/prolfqua/reference/ModelFirth.md),
-[`ModelLimma`](https://fgcz.github.io/prolfqua/reference/ModelLimma.md),
-[`StrategyLM`](https://fgcz.github.io/prolfqua/reference/StrategyLM.md),
-[`StrategyLimma`](https://fgcz.github.io/prolfqua/reference/StrategyLimma.md),
-[`StrategyLimpa`](https://fgcz.github.io/prolfqua/reference/StrategyLimpa.md),
-[`StrategyLmer`](https://fgcz.github.io/prolfqua/reference/StrategyLmer.md),
-[`StrategyLogistf`](https://fgcz.github.io/prolfqua/reference/StrategyLogistf.md),
-[`StrategyRLM`](https://fgcz.github.io/prolfqua/reference/StrategyRLM.md),
-[`StrategyRfit`](https://fgcz.github.io/prolfqua/reference/StrategyRfit.md),
 [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md),
 [`build_model()`](https://fgcz.github.io/prolfqua/reference/build_model.md),
-[`build_model_glm_protein()`](https://fgcz.github.io/prolfqua/reference/build_model_glm_protein.md),
-[`build_model_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_impute.md),
-[`build_model_limma()`](https://fgcz.github.io/prolfqua/reference/build_model_limma.md),
-[`build_model_limma_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_impute.md),
-[`build_model_limma_voom()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_voom.md),
-[`build_model_limma_voom_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_voom_impute.md),
-[`build_model_limpa()`](https://fgcz.github.io/prolfqua/reference/build_model_limpa.md),
-[`build_model_logistf()`](https://fgcz.github.io/prolfqua/reference/build_model_logistf.md),
-[`compute_borrowed_variance()`](https://fgcz.github.io/prolfqua/reference/compute_borrowed_variance.md),
-[`compute_borrowed_variance_limma()`](https://fgcz.github.io/prolfqua/reference/compute_borrowed_variance_limma.md),
-[`compute_contrast()`](https://fgcz.github.io/prolfqua/reference/compute_contrast.md),
-[`compute_lmer_contrast()`](https://fgcz.github.io/prolfqua/reference/compute_lmer_contrast.md),
-[`df.residual.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/df.residual.rfit_prolfqua.md),
-[`get_anova_df()`](https://fgcz.github.io/prolfqua/reference/get_anova_df.md),
-[`get_complete_model_fit()`](https://fgcz.github.io/prolfqua/reference/get_complete_model_fit.md),
-[`get_p_values_pbeta()`](https://fgcz.github.io/prolfqua/reference/get_p_values_pbeta.md),
-[`group_label()`](https://fgcz.github.io/prolfqua/reference/group_label.md),
+[`contrasts_table()`](https://fgcz.github.io/prolfqua/reference/contrasts_table.md),
 [`impute_from_model()`](https://fgcz.github.io/prolfqua/reference/impute_from_model.md),
-[`impute_refit_singular()`](https://fgcz.github.io/prolfqua/reference/impute_refit_singular.md),
-[`linfct_from_model()`](https://fgcz.github.io/prolfqua/reference/linfct_from_model.md),
-[`linfct_matrix_contrasts()`](https://fgcz.github.io/prolfqua/reference/linfct_matrix_contrasts.md),
 [`list_facades()`](https://fgcz.github.io/prolfqua/reference/list_facades.md),
 [`lookup_facade()`](https://fgcz.github.io/prolfqua/reference/lookup_facade.md),
 [`merge_contrasts_results()`](https://fgcz.github.io/prolfqua/reference/merge_contrasts_results.md),
-[`model_analyse()`](https://fgcz.github.io/prolfqua/reference/model_analyse.md),
-[`model_summary()`](https://fgcz.github.io/prolfqua/reference/model_summary.md),
-[`moderated_p_deqms()`](https://fgcz.github.io/prolfqua/reference/moderated_p_deqms.md),
-[`moderated_p_deqms_long()`](https://fgcz.github.io/prolfqua/reference/moderated_p_deqms_long.md),
-[`moderated_p_limma()`](https://fgcz.github.io/prolfqua/reference/moderated_p_limma.md),
-[`new_imputed_model()`](https://fgcz.github.io/prolfqua/reference/new_imputed_model.md),
-[`nobs.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/nobs.rfit_prolfqua.md),
-[`pivot_model_contrasts_to_wide()`](https://fgcz.github.io/prolfqua/reference/pivot_model_contrasts_to_wide.md),
+[`nested_model_test()`](https://fgcz.github.io/prolfqua/reference/nested_model_test.md),
 [`prolfqua_analysis_methods`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md),
-[`register_facade()`](https://fgcz.github.io/prolfqua/reference/register_facade.md),
-[`sigma.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/sigma.rfit_prolfqua.md),
-[`sim_build_models_lm()`](https://fgcz.github.io/prolfqua/reference/sim_build_models_lm.md),
-[`sim_build_models_lmer()`](https://fgcz.github.io/prolfqua/reference/sim_build_models_lmer.md),
-[`sim_build_models_logistf()`](https://fgcz.github.io/prolfqua/reference/sim_build_models_logistf.md),
-[`sim_make_model_lm()`](https://fgcz.github.io/prolfqua/reference/sim_make_model_lm.md),
-[`sim_make_model_lmer()`](https://fgcz.github.io/prolfqua/reference/sim_make_model_lmer.md),
-[`strategy_limma()`](https://fgcz.github.io/prolfqua/reference/strategy_limma.md),
-[`strategy_limpa()`](https://fgcz.github.io/prolfqua/reference/strategy_limpa.md),
-[`strategy_logistf()`](https://fgcz.github.io/prolfqua/reference/strategy.md),
-[`summary_ROPECA_median_p_scaled()`](https://fgcz.github.io/prolfqua/reference/summary_ROPECA_median_p_scaled.md),
-[`vcov.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/vcov.rfit_prolfqua.md)
+[`register_facade()`](https://fgcz.github.io/prolfqua/reference/register_facade.md)
 
 Other plotting:
 [`INTERNAL_FUNCTIONS_BY_FAMILY`](https://fgcz.github.io/prolfqua/reference/INTERNAL_FUNCTIONS_BY_FAMILY.md),
-[`missigness_histogram()`](https://fgcz.github.io/prolfqua/reference/missigness_histogram.md),
-[`missingness_per_condition()`](https://fgcz.github.io/prolfqua/reference/missingness_per_condition.md),
-[`missingness_per_condition_cumsum()`](https://fgcz.github.io/prolfqua/reference/missingness_per_condition_cumsum.md),
-[`plot_estimate()`](https://fgcz.github.io/prolfqua/reference/plot_estimate.md),
-[`plot_heatmap()`](https://fgcz.github.io/prolfqua/reference/plot_heatmap.md),
-[`plot_heatmap_cor()`](https://fgcz.github.io/prolfqua/reference/plot_heatmap_cor.md),
-[`plot_hierarchies_boxplot_df()`](https://fgcz.github.io/prolfqua/reference/plot_hierarchies_boxplot_df.md),
-[`plot_hierarchies_line()`](https://fgcz.github.io/prolfqua/reference/plot_hierarchies_line.md),
-[`plot_intensity_distribution_violin()`](https://fgcz.github.io/prolfqua/reference/plot_intensity_distribution_violin.md),
-[`plot_na_heatmap()`](https://fgcz.github.io/prolfqua/reference/plot_na_heatmap.md),
-[`plot_pca()`](https://fgcz.github.io/prolfqua/reference/plot_pca.md),
-[`plot_raster()`](https://fgcz.github.io/prolfqua/reference/plot_raster.md),
-[`plot_sample_correlation()`](https://fgcz.github.io/prolfqua/reference/plot_sample_correlation.md),
-[`upset_interaction_missing_stats()`](https://fgcz.github.io/prolfqua/reference/upset_interaction_missing_stats.md),
-[`upset_missing_stats()`](https://fgcz.github.io/prolfqua/reference/upset_missing_stats.md)
+[`theme_prolfqua()`](https://fgcz.github.io/prolfqua/reference/theme_prolfqua.md),
+[`upset_interaction_missing_stats()`](https://fgcz.github.io/prolfqua/reference/upset_interaction_missing_stats.md)
 
 ## Public fields
 
-- `model_name`:
+- `color`:
 
-  of column with model name
+  name of the colour column
 
-- `subject_id`:
+- `feature_id`:
 
   hierarchy key columns
 
-- `diff`:
+- `estimate`:
 
-  column with fold change differences
+  column with the log2 fold change estimates
 
 - `contrast`:
 
   column with contrasts names, default "contrast"
 
-- `group`:
+- `crosstalk_group`:
 
-  crosstalk group name for linked brushing, default "BB"
+  crosstalk group linking the plotly plots (brushing), default
+  "contrast_plots"
 
 - `volcano_spec`:
 
@@ -150,11 +66,11 @@ Other plotting:
 
   plot specification
 
-- `fcthresh`:
+- `fc_threshold`:
 
-  fold change threshold
+  log2 fold change threshold
 
-- `avg.abundance`:
+- `avg_abundance`:
 
   name of column containing avg abundance values.
 
@@ -192,17 +108,23 @@ create ContrastsPlotter
 
     ContrastsPlotter$new(
       contrast_df,
-      subject_id,
+      feature_id,
       volcano = list(list(score = "FDR", thresh = 0.1)),
       histogram = list(list(score = "p.value", breaks = seq(0, 1, by = 0.05)), list(score =
         "FDR", breaks = seq(0, 1, by = 0.05))),
       score = list(list(score = "statistic", thresh = NULL)),
-      fcthresh = 1,
-      modelName = "modelName",
-      diff = "diff",
+      fc_threshold = 1,
+      color = "model_name",
+      estimate = "estimate",
       contrast = "contrast",
-      avg.abundance = "avgAbd",
-      group = "BB"
+      avg_abundance = "avg_abundance",
+      crosstalk_group = "contrast_plots",
+      fcthresh,
+      modelName,
+      diff,
+      avg.abundance,
+      group,
+      subject_id
     )
 
 #### Arguments
@@ -211,9 +133,9 @@ create ContrastsPlotter
 
   frame with contrast data
 
-- `subject_id`:
+- `feature_id`:
 
-  columns containing subject Identifier
+  columns containing feature Identifier
 
 - `volcano`:
 
@@ -230,32 +152,38 @@ create ContrastsPlotter
 
   score parameters
 
-- `fcthresh`:
+- `fc_threshold`:
 
   default 1 (log2 FC threshold)
 
-- `modelName`:
+- `color`:
 
-  name of the colour column. Defaults to `"modelName"`; when left at the
-  default and the contrast carries an `estimate_type` column, that
+  name of the colour column. Defaults to `"model_name"`; when left at
+  the default and the contrast carries an `estimate_type` column, that
   column is used for colouring instead (so observed vs imputed/fallback
   rows stay distinguishable).
 
-- `diff`:
+- `estimate`:
 
-  fold change (difference) diff column
+  log2 fold change column
 
 - `contrast`:
 
   contrast column
 
-- `avg.abundance`:
+- `avg_abundance`:
 
   name of column with average abundance
 
-- `group`:
+- `crosstalk_group`:
 
-  crosstalk group name for linked brushing, default "BB"
+  crosstalk group linking the plotly plots (brushing), default
+  "contrast_plots"
+
+- `fcthresh, modelName, diff, avg.abundance, group, subject_id`:
+
+  deprecated, use `fc_threshold`, `color`, `estimate`, `avg_abundance`,
+  `crosstalk_group` and `feature_id`
 
 ------------------------------------------------------------------------
 
@@ -292,7 +220,7 @@ volcano plots (fold change vs FDR)
 #### Usage
 
     ContrastsPlotter$volcano(
-      colour = self$model_name,
+      colour = self$color,
       legend = TRUE,
       scales = c("fixed", "free", "free_x", "free_y"),
       min_score = NULL
@@ -329,7 +257,7 @@ plotly volcano plots
 #### Usage
 
     ContrastsPlotter$volcano_plotly(
-      colour = self$model_name,
+      colour = self$color,
       legend = TRUE,
       scales = c("fixed", "free", "free_x", "free_y"),
       min_score = NULL
@@ -378,8 +306,8 @@ systematic effects can be explored using MA-plots.
 #### Usage
 
     ContrastsPlotter$ma_plot(
-      fc = self$fcthresh,
-      colour = self$model_name,
+      fc = self$fc_threshold,
+      colour = self$color,
       legend = TRUE,
       rank = TRUE
     )
@@ -415,8 +343,8 @@ ma plotly
 #### Usage
 
     ContrastsPlotter$ma_plotly(
-      fc = self$fcthresh,
-      colour = self$model_name,
+      fc = self$fc_threshold,
+      colour = self$color,
       legend = TRUE,
       rank = FALSE
     )
@@ -451,7 +379,7 @@ plot a score against the log2 fc e.g. t-statistic
 
 #### Usage
 
-    ContrastsPlotter$score_plot(scorespec, colour = self$model_name, legend = TRUE)
+    ContrastsPlotter$score_plot(scorespec, colour = self$color, legend = TRUE)
 
 #### Arguments
 
@@ -504,67 +432,38 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- sim_lfq_data_peptide_config(Nprot = 20)
+istar <- sim_lfq_data(n_proteins = 20)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
-model_name <- "Model"
-modelFunction <-
-  strategy_lmer("abundance  ~ group_ + (1 | peptide_Id) + (1|sample)",
-   model_name = model_name)
-pepIntensity <- istar$data
-config <- istar$config
-
-mod <- build_model(
-  pepIntensity,
-  modelFunction,
-  model_name = model_name,
-  subject_id = config$hierarchy_keys_depth())
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> Warning: There were 7 warnings in `dplyr::mutate()`.
-#> The first warning was:
-#> ℹ In argument: `linear_model = purrr::map(data, model_strategy$model_fun, pb =
-#>   pb)`.
-#> ℹ In group 1: `protein_Id = "0EfVhX~5954"`.
-#> Caused by warning:
-#> ! grouping factors must have > 1 sampled level
-#> ℹ Run `dplyr::last_dplyr_warnings()` to see the 6 remaining warnings.
-
- Contr <- c("group_A_vs_Ctrl" = "group_A - group_Ctrl",
- "group_B_vs_Ctrl" = "group_B - group_Ctrl"
- )
-contrast <- prolfqua::Contrasts$new(mod,
-  Contr)
-contr <- contrast$get_contrasts()
+#> setup_analysis: dropped 5 unconfigured columns: average_prot_abundance, sd, mean, N, Replicate.
+#> setup_analysis: added 34 rows with NA response for feature and sample combinations absent from the input.
+lfqdata <- LFQData$new(istar$data, istar$config)
+Contr <- c("group_A_vs_Ctrl" = "group_A - group_Ctrl",
+  "group_B_vs_Ctrl" = "group_B - group_Ctrl")
+fa <- build_contrast_analysis(lfqdata, "~ group_", Contr, method = "lm")
+#> fit (Model): 34 missing responses dropped (e.g. 0m5WN4~1448, 9VUkAq~4562, At886V~3296, BEJI92~9143, CtOJ9t~2837, ...): NA response (missing observation) left out of the fit
+#> See $provenance().
+contr <- fa$get_contrasts()
 cp <- ContrastsPlotter$new(contr,
-  contrast$subject_id,
+  fa$contrast$feature_id,
   volcano = list(list(score = "FDR", thresh = 0.1)),
   histogram = list(list(score = "p.value", breaks = seq(0, 1, by = 0.05)),
                  list(score = "FDR", breaks = seq(0, 1, by = 0.05))),
   score =list(list(score = "statistic",  thresh = 5))
   )
 
-stopifnot("plotly" %in% class(cp$volcano_plotly()$FDR))
 stopifnot("ggplot" %in% class(cp$score_plot(legend=FALSE)$statistic))
 p <- cp$histogram()
 stopifnot("ggplot" %in% class(p$FDR))
 stopifnot("ggplot" %in% class(p$p.value))
 res <- cp$volcano()
 stopifnot("ggplot" %in% class(res$FDR))
-res_plotly <- cp$volcano_plotly()
-stopifnot("plotly" %in% class(res_plotly$FDR))
 stopifnot("ggplot" %in%  class(cp$ma_plot()))
-stopifnot("plotly" %in%   class(cp$ma_plotly(rank=TRUE)))
+if (requireNamespace("plotly", quietly = TRUE)) {
+  res_plotly <- cp$volcano_plotly()
+  stopifnot("plotly" %in% class(res_plotly$FDR))
+  stopifnot("plotly" %in% class(cp$ma_plotly(rank = TRUE)))
+}
 res  <- cp$barplot_threshold()
 stopifnot("ggplot" %in% class(res$FDR$plot))
 stopifnot("ggplot" %in%  class(cp$histogram_diff()))

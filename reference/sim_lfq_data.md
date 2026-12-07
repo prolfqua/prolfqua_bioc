@@ -1,65 +1,114 @@
-# simulate protein level data with two groups
+# Simulate LFQ data with its configuration
 
-simulate protein level data with two groups
+Simulated protein or peptide intensities with missing values that are
+more likely at low intensity, returned with a matching
+[AnalysisConfiguration](https://fgcz.github.io/prolfqua/reference/AnalysisConfiguration.md),
+ready for `LFQData$new()`. Protein abundances are log-normal and
+multiplied by group-specific fold changes for down-, up- and
+not-regulated proteins; at peptide level each protein gets a geometric
+number of peptides.
 
 ## Usage
 
 ``` r
 sim_lfq_data(
-  Nprot = 20,
-  N = 4,
-  fc = list(A = c(D = -2, U = 2, N = 0), B = c(D = 1, U = -4)),
-  prop = list(A = c(D = 10, U = 10), B = c(D = 5, U = 20)),
-  mean_prot = 20,
-  sdlog = log(1.2),
-  probability_of_success = 0.3,
-  PEPTIDE = FALSE
+  level = "protein",
+  design = "one_factor",
+  n_proteins = 10,
+  n_per_group = 4,
+  with_missing = TRUE,
+  weight_missing = 0.2,
+  paired = FALSE,
+  seed = 1234
 )
 ```
 
 ## Arguments
 
-- Nprot:
+- level:
 
-  number of proteins
+  one of `"protein"` (default) or `"peptide"`
 
-- N:
+- design:
 
-  group size
+  `"one_factor"` (default): one factor `group_` with the groups A, B and
+  Ctrl; `"two_factor"`: a 2 x 2 design of `Treatment` and `Background`
 
-- fc:
+- n_proteins:
 
-  D - down regulation N - matrix, U - regulation
+  one positive whole number of proteins to simulate
 
-- prop:
+- n_per_group:
 
-  proportion of down (D), up (U) and not regulated (N)
+  one positive whole number of samples per group
 
-- mean_prot:
+- with_missing:
 
-  mean protein abundance on the natural scale
+  one TRUE/FALSE: add missing values (default TRUE)
 
-- sdlog:
+- weight_missing:
 
-  standard deviation of the log-normal abundance distribution
+  one number in \[0, 1\]; greater weight means more missingness
 
-- probability_of_success:
+- paired:
 
-  probability of success for the geometric distribution of peptide
-  counts
+  one TRUE/FALSE: add a factor `subject_` pairing the samples across
+  groups; `"one_factor"` only
 
-- PEPTIDE:
+- seed:
 
-  if TRUE, simulate peptide-level data; if FALSE, protein-level
+  NULL or one whole number; NULL sets no seed
 
 ## Value
 
-A data frame containing simulated LFQ data.
+A list with the simulated `data` and its analysis `config`. The
+abundances are log2 intensities, and the configuration marks the
+response as transformed.
 
 ## Examples
 
 ``` r
-res <- sim_lfq_data(Nprot = 10)
-res <- sim_lfq_data(Nprot = 10, PEPTIDE = TRUE)
-res <- sim_lfq_data(Nprot = 10, N=4)
+x <- sim_lfq_data()
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
+#> creating sampleName from file_name column
+#> setup_analysis: dropped 5 unconfigured columns: average_prot_abundance, sd, mean, N, Replicate.
+#> setup_analysis: added 16 rows with NA response for feature and sample combinations absent from the input.
+stopifnot("data.frame" %in% class(x$data))
+stopifnot("AnalysisConfiguration" %in% class(x$config))
+x <- sim_lfq_data(with_missing = FALSE)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
+#> creating sampleName from file_name column
+#> setup_analysis: dropped 5 unconfigured columns: average_prot_abundance, sd, mean, N, Replicate.
+stopifnot(sum(is.na(x$data$abundance)) == 0)
+xp <- sim_lfq_data(with_missing = FALSE, paired = TRUE)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
+#> creating sampleName from file_name column
+#> setup_analysis: dropped 5 unconfigured columns: average_prot_abundance, sd, mean, N, Replicate.
+stopifnot(length(xp$config$factors) == 2)
+stopifnot(nrow(xp$data) == nrow(x$data))
+pep <- sim_lfq_data(level = "peptide", n_proteins = 5)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
+#> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 39 rows with NA response for feature and sample combinations absent from the input.
+head(pep$data)
+#> # A tibble: 6 × 8
+#>   sample sampleName group_ protein_Id  peptide_Id abundance qValue nr_children
+#>   <chr>  <chr>      <chr>  <chr>       <chr>          <dbl>  <dbl>       <dbl>
+#> 1 A_V1   A_V1       A      0EfVhX~1732 4nKkahQL        15.6      0           1
+#> 2 A_V1   A_V1       A      0EfVhX~1732 4x1qdJkd        20.1      0           1
+#> 3 A_V1   A_V1       A      0EfVhX~1732 E5qEzbzN        21.9      0           1
+#> 4 A_V1   A_V1       A      0EfVhX~1732 PCzZHBkZ        22.8      0           1
+#> 5 A_V1   A_V1       A      0EfVhX~1732 TMcjZyZR        18.7      0           1
+#> 6 A_V1   A_V1       A      0EfVhX~1732 YQZQD5dQ        17.9      0           1
+two <- sim_lfq_data(design = "two_factor")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
+#> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, group, mean, N, Replicate.
+#> setup_analysis: added 22 rows with NA response for feature and sample combinations absent from the input.
+table(two$data$Treatment, two$data$Background)
+#>    
+#>      X  Z
+#>   A 40 40
+#>   B 40 40
 ```

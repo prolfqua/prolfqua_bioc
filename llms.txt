@@ -12,9 +12,12 @@
 
 ![prolfqua hex sticker](reference/figures/imgfile.png)
 
-The R package contains functions for analyzing mass spectrometry based
-experiments. This package is developed at the [FGCZ](https://fgcz.ch/).
-The package documentation including vignettes can be accessed at
+The R package contains functions for analysing mass spectrometry based
+experiments. It is intended for proteomics core facilities and
+researchers who analyse label-free protein or peptide intensities
+quantified with MaxQuant, DIA-NN, Spectronaut, FragPipe or similar
+software. This package is developed at the [FGCZ](https://fgcz.ch/). The
+package documentation including vignettes can be accessed at
 <https://fgcz.github.io/prolfqua/index.html>
 
 `prolfqua` makes easy things easy while remaining fully hackable.
@@ -29,10 +32,34 @@ prolfqua](https://fgcz.github.io/prolfqua/articles/prolfqua.html).
 ![build_contrast_analysis() as a factory rolling out all modelling
 methods](reference/figures/prolfqua_factory.png)
 
+# Statement of need
+
+Label-free quantification (LFQ) experiments measure thousands of
+proteins or peptides in few samples, and values go missing more often at
+low intensity. Methods for their differential expression analysis are
+spread over packages with different input formats, model specifications
+and outputs (limma, DEqMS, MSstats, msqrob2, proDA, limpa), which makes
+it hard to choose a method for a dataset or to compare methods on it.
+
+prolfqua gives these methods one data model, a long table with an
+`AnalysisConfiguration` naming the column roles; one model
+specification, R’s formula interface including mixed models; and one
+output format.
+[`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
+fits any of its 20 methods and returns contrasts with the same columns,
+so a core facility can run, compare and report them in one workflow, and
+a researcher can check how much a result depends on the method. prolfqua
+also covers the steps around the test: quality control, normalisation,
+aggregation of peptides to proteins and sample-size estimation.
+
 # How to install prolfqua?
 
-prolfqua requires R (\>= 4.6). It is part of
-[Bioconductor](https://bioconductor.org/) from release 3.24:
+prolfqua requires R (\>= 4.6); check your version with
+`R.version.string` and update R first if needed.
+
+prolfqua is part of
+[Bioconductor](https://bioconductor.org/packages/prolfqua/) from release
+3.24. To install the Bioconductor release:
 
 ``` r
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
@@ -41,12 +68,22 @@ if (!requireNamespace("BiocManager", quietly = TRUE)) {
 BiocManager::install("prolfqua")
 ```
 
-To install the development version from GitHub:
+If BiocManager reports that prolfqua is not available for your
+Bioconductor version, update Bioconductor with
+`BiocManager::install(version = "3.24")` and run
+`BiocManager::install("prolfqua")` again.
+
+Bioconductor publishes a release every six months. The development
+version on GitHub has the changes made since then, listed in the
+[changelog](https://fgcz.github.io/prolfqua/news/index.html). Installing
+it from GitHub needs the remotes package:
 
 ``` r
-install.packages("remotes")
-remotes::install_github("fgcz/prolfqua", dependencies = TRUE, build_vignettes = TRUE)
+install.packages(c("BiocManager", "remotes"))
+BiocManager::install("fgcz/prolfqua")
 ```
+
+`packageVersion("prolfqua")` shows which version you have installed.
 
 Some methods and plots use packages listed under `Suggests`; prolfqua
 asks to install them when they are needed.
@@ -58,36 +95,49 @@ the package: <https://github.com/fgcz/prolfqua/issues>
 
 How to build a `LFQData` object from a table with protein or peptide
 quantification results, and a table with sample annotation is described
-in more detail in the [CreatingConfigurations
+in more detail in the [Importing your data
 vignette](https://fgcz.github.io/prolfqua/articles/CreatingConfigurations.html).
 
 A minimal example for a table with protein abundances is:
 
 ``` r
 # Table with abundances
-df <- data.frame(protein_Id = c("tr|A|HUMAN","tr|B|HUMAN","tr|C|HUMAN","tr|D|HUMAN"),
-                 Intensity_A = c(100,10000,10,NA),
-                 Intensity_B = c(NA, 9000, 20, 100),
-                 Intensity_C = c(200,8000,NA,150),
-                 Intensity_D = c(130,11000, 50, 50))
+df <- data.frame(
+  protein_Id = c("tr|A|HUMAN", "tr|B|HUMAN", "tr|C|HUMAN", "tr|D|HUMAN"),
+  Intensity_A = c(100, 10000, 10, NA),
+  Intensity_B = c(NA, 9000, 20, 100),
+  Intensity_C = c(200, 8000, NA, 150),
+  Intensity_D = c(130, 11000, 50, 50)
+)
 # Table with sample annotation
-annot <- data.frame(Sample = c("Intensity_A", "Intensity_B", "Intensity_C", "Intensity_D"), Group = c("A","A","B","C"))
+annot <- data.frame(
+  Sample = c("Intensity_A", "Intensity_B", "Intensity_C", "Intensity_D"),
+  Group = c("A", "A", "B", "C")
+)
 
 # convert into long format
 table_long <- tidyr::pivot_longer(df, dplyr::starts_with("Intensity_"), names_to = "Sample", values_to = "Intensity")
 table_long <- dplyr::inner_join(annot, table_long, by = "Sample")
+# peptides per protein and sample; used as weights by some methods (1 if unknown)
+table_long$nr_children <- 1L
 
 # create the AnalysisConfiguration
 config <- prolfqua::AnalysisConfiguration$new()
-config$file_name = "Sample"
-config$work_intensity = "Intensity"
+config$file_name <- "Sample"
+config$work_intensity <- "Intensity"
 config$hierarchy[["protein_Id"]] <- "protein_Id"
 config$factors[["Group"]] <- "Group"
 
 # Build LFQData object
 analysis_data <- prolfqua::setup_analysis(table_long, config)
+#> creating sampleName from file_name column
+#> no qValue column specified in the data. Creating column qValue and setting qValues to 0.
 lfqdata <- prolfqua::LFQData$new(analysis_data, config)
-lfqdata$hierarchy_counts()
+lfqdata$get_summariser()$hierarchy_counts()
+#> # A tibble: 1 × 1
+#>   protein_Id
+#>        <int>
+#> 1          4
 ```
 
 Once you have created an `LFQData` you can use prolfqua like this.
@@ -96,48 +146,63 @@ Once you have created an `LFQData` you can use prolfqua like this.
 library(prolfqua)
 
 ## here we simulate peptide level data
-startdata <- sim_lfq_data_peptide_config()
+startdata <- sim_lfq_data(level = "peptide")
 lfqpep <- LFQData$new(startdata$data, startdata$config)
 
-## transform intensities and aggregate peptides to proteins
-lfqpep <- lfqpep$get_Transformer()$log2()$robscale()$lfq
+## normalize intensities and aggregate peptides to proteins
+lfqpep <- transform_lfqdata(lfqpep, "robscale")
 lfqpep$rename_response("log_peptide_abundance")
-agr <- lfqpep$get_Aggregator()
+agr <- lfqpep$get_aggregator()
 lfqpro <- agr$aggregate()
 lfqpro$rename_response("log_protein_abundance")
 
 ## plot Figure 3 panels A-D
-pl <- lfqpep$get_Plotter()
+pl <- lfqpep$get_plotter()
 panelA <- pl$intensity_distribution_density() +
   ggplot2::labs(tag = "A") + ggplot2::theme(legend.position = "none")
 panelB <- agr$plot()$plots[[1]] + ggplot2::labs(tag = "B")
-panelC <- lfqpro$get_Stats()$violin() + ggplot2::labs(tag = "C")
-pl <- lfqpro$get_Plotter()
+panelC <- lfqpro$get_stats()$violin() + ggplot2::labs(tag = "C")
+pl <- lfqpro$get_plotter()
 panelD <- pl$boxplots()$boxplot[[1]] + ggplot2::labs(tag = "D")
 gridExtra::grid.arrange(panelA, panelB, panelC, panelD)
 ```
 
-![image](https://github.com/fgcz/prolfqua/assets/1926513/4d5bb64b-6e45-4d00-b029-f08995ac3127)
-
-image
+![Peptide intensity densities, peptide-to-protein aggregation, standard
+deviations per group, and protein
+boxplot](reference/figures/README-overview-1.png)
 
 ``` r
 ## specify contrasts
-Contr <- c("AvsCtrl" = "group_A - group_Ctrl",
-           "BvsCtrl" = "group_B - group_Ctrl",
-           "BvsA" = "group_B - group_A")
+Contr <- c(
+  "AvsCtrl" = "group_A - group_Ctrl",
+  "BvsCtrl" = "group_B - group_Ctrl",
+  "BvsA" = "group_B - group_A"
+)
 
 ## fit a model per protein and compute the contrasts, here with limma
 fa <- build_contrast_analysis(lfqpro, "~ group_", Contr, method = "limma")
-fa$get_contrasts()
+#> fit (limma): 4 missing responses dropped (e.g. 7cbcrd~5725, 9VUkAq~4703, CGzoYe~2147): NA response (missing observation) left out of the fit
+#> See $provenance().
+head(fa$get_contrasts())
+#> # A tibble: 6 × 16
+#>   model_name estimate_type protein_Id  contrast estimate        FDR
+#>   <chr>      <chr>         <chr>       <chr>       <dbl>      <dbl>
+#> 1 limma      observed      0EfVhX~0087 AvsCtrl    -0.541 0.659     
+#> 2 limma      observed      7cbcrd~5725 AvsCtrl    11.9   0.00000728
+#> 3 limma      observed      9VUkAq~4703 AvsCtrl    -9.58  0.0000110 
+#> 4 limma      observed      BEJI92~5282 AvsCtrl     3.62  0.0482    
+#> 5 limma      observed      CGzoYe~2147 AvsCtrl    -4.56  0.00223   
+#> 6 limma      observed      DoWup2~5896 AvsCtrl     4.13  0.00540   
+#> # ℹ 10 more variables: std.error.unmoderated <dbl>, df.unmoderated <dbl>,
+#> #   std.error <dbl>, statistic <dbl>, p.value <dbl>, sigma <dbl>, df <dbl>,
+#> #   conf.low <dbl>, conf.high <dbl>, avg_abundance <dbl>
 
 ## volcano plot
-fa$get_Plotter()$volcano()$FDR
+fa$get_plotter()$volcano()$FDR
 ```
 
-![image](https://github.com/fgcz/prolfqua/assets/1926513/4ae8634b-ce6c-4fa2-8e42-c8bc64a12821)
-
-image
+![Volcano plots of the three contrasts, -log10(FDR) against log2 fold
+change](reference/figures/README-volcano-1.png)
 
 # Detailed documentation with R code
 
@@ -160,6 +225,8 @@ Documents explaining how to run an analysis with prolfqua are at
     PCA](https://fgcz.github.io/prolfqua/articles/ModelBasedImputation.html)
 8.  [QC and sample size
     estimation](https://fgcz.github.io/prolfqua/articles/QualityControlAndSampleSizeEstimation.html)
+9.  [Transforming and calibrating LFQ
+    data](https://fgcz.github.io/prolfqua/articles/TransformingLFQData.html)
 
 [![SIB in-silico
 talk](https://img.youtube.com/vi/acDiXq2xbOw/1.jpg)](https://www.youtube.com/watch?v=acDiXq2xbOw)
@@ -174,103 +241,73 @@ talk](https://img.youtube.com/vi/acDiXq2xbOw/1.jpg)](https://www.youtube.com/wat
   [EuroBioc2020](https://www.youtube.com/watch?v=jOXU4X7nV9I&t) on
   YouTube or [slides](https://f1000research.com/slides/9-1476).
 
-# Motivation and related packages
+# Design
 
 The package for **pro**teomics **l**abel **f**ree **qua**ntification
-`prolfqua` (read : prolevka) evolved from a set of scripts and functions
-written in the R programming language to visualize and analyze mass
-spectrometric data, and some of them are still in R packages such as
-quantable, protViz or imsbInfer. For computing protein fold changes
-among treatment conditions, we first used t-test or linear models, then
-started to use functions implemented in the package limma to obtain
-moderated p-values. We did also try to use other packages such as
-MSStats, ROPECA or MSqRob all implemented in R, with the idea to
-integrate the various approaches to protein fold-change estimation.
-Although all these packages were written in R, model specification,
-input and output formats differ widely and wildly, which made our aim to
-use the original implementations challenging. Therefore, and also to
-understand the algorithms used, we attempted to reimplement those
-methods, if possible.
+`prolfqua` (read: prolevka) evolved from scripts written at the FGCZ to
+visualise and analyse mass spectrometry data; some of them are still in
+the R packages quantable, protViz and imsbInfer.
 
-When developing *prolfqua* we were inspired by packages such as *sf* or
-*stars* which use data in long table format and *dplyr* for data
-transformation and ggplot2 for visualization. In the long table format
-each column stores a different attribute, e.g. there is only a single
-column with the raw intensities. In the wide table format there might be
-several columns with the same attribute, e.g. for each recorded sample a
-raw intensity column. In *prolfqua* the data needed for analysis is
-represented using a single data-frame in long format and a configuration
-object. The configuration annotates the table, specifies what
-information is in which column. The results of the statistical modelling
-are stored in data frames. Relying on the long data table format enabled
-us to access a large variety of useful visualizations as well as data
-preprocessing methods implemented in the R packages *dplyr* and
-*ggplot2*.
+prolfqua stores the data in one table in long format, with an
+`AnalysisConfiguration` naming the column roles: the hierarchy (for
+example protein and peptide), the explanatory factors, the sample and
+the response. Data in long format, as written by Spectronaut, Skyline or
+DIA-NN, needs only this configuration; wide matrices, as written by
+MaxQuant, are converted with
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+and the [prolfquapp](https://github.com/prolfqua/prolfquapp) package
+reads the output of common quantification software. Results are data
+frames, so dplyr and ggplot2 work on every step.
 
-The use of an annotated table makes integrating new data if provided in
-long formatted tables simple. Hence for Spectronaut or Skyline text
-output, all is needed is a table annotation (see code snipped). Since
-MSStats formatted input is a table in long format *prolfqua* works with
-MSstats formatted files. For software, which writes the data in a wide
-table format, e.g. Maxquant, we implemented methods which first
-transform the data into a long format.
+Models are specified with R’s formula interface, including lme4 formulas
+for mixed models, so parallel, factorial and repeated-measurement
+designs need no special code. On top of the model fits, prolfqua
+implements p-value moderation as in limma, the peptide-median
+aggregation of PECA and ROPECA, and refits at the limit of detection for
+groups without observations, which makes these methods comparable within
+one framework. Besides differential expression, prolfqua computes
+coefficients of variation, estimates sample sizes, summarises missing
+values and intensity distributions, aggregates peptides to proteins (top
+N, Tukey’s median polish, robust regression) and compares models with
+likelihood ratio tests.
 
-A further design decision, which differentiates `prolfqua` is that it
-embraces and supports R’s linear model formula interface, or R lme4
-formula interface. R’s formula interface for linear models is flexible,
-widely used and documented. The linear model and linear mixed model
-interfaces allow specifying a wide range of essential models, including
-parallel designs, factorial designs, repeated measurements and many
-more. Since `prolfqua` uses R modelling infrastructure directly, we can
-fit all these models to proteomics data. This is not easily possible
-with any other package dedicated to proteomics data analysis. For
-instance, MSStats, although using the same modelling infrastructure,
-supports only a small subset of possible models. Limma, on the other
-hand, supports R formula interface but not for linear mixed models.
-Since the ROPECA package relies on *limma* it is limited to the same
-subset of models. MSqRob is limited to random effects model’s, and it is
-unclear how to fit these models to factorial designs, and how
-interactions among factors can be computed and tested.
-
-The use of R’s formula interface does not limit *prolfqua* to the output
-provided by the R modelling infrastructure. *prolfqua* also implements
-p-value moderations, as in the limma publication or computing
-probabilities of differential regulation, as suggested in the ROPECA
-publication. Because of that, we can benchmark linear models, mixed
-effect models, p-value moderation and ROPECA within the same framework,
-which enabled us to evaluate the practical relevance of these methods.
-
-Last but not least *prolfqua* supports the LFQ data analysis workflow,
-e.g. computing coefficients of Variations (CV) for peptide and proteins,
-sample size estimation, visualization and summarization of missing data
-and intensity distributions, multivariate analysis of the data, etc. It
-also implements various protein intensity summarization and inference
-methods, e.g. top 3, or Tukeys median polish etc. Last but not least,
-ANOVA analysis or model selection using the likelihood ratio test for
-thousand of proteins can be performed.
-
-To use `prolfqua` knowledge of the R regression model infrastructure is
-of advantage.
+To use `prolfqua`, knowledge of R’s regression model infrastructure is
+an advantage.
 
 ## Related projects
 
 - prolfquabenchmark - a package to document the performance of prolfqua,
-  MSstats, msqrob, and proda. See documentation:
+  MSstats, msqrob2, and proDA. See documentation:
   <https://prolfqua.github.io/prolfquabenchmark/>
 - prolfquapp: Generating Dynamic DEA Reports with the prolfqua R Package
   <https://github.com/prolfqua/prolfquapp>
 - prophosqua - (scripts for the analysis of phospho experiments)
   <https://github.com/prolfqua/prophosqua>
 
-## Related resources
+## Related packages
 
-- [proDA](https://www.bioconductor.org/packages/release/bioc/html/proDA.html)
-- [MSstats](https://www.bioconductor.org/packages/release/bioc/html/MSstats.html)
-- [MSQRob](https://github.com/statOmics/MSqRob)
-- [Triqler](https://github.com/statisticalbiotechnology/triqler)
-- [DAPAR](https://bioconductor.org/packages/release/bioc/html/DAPAR.html)
-- [DAPARData](https://bioconductor.org/packages/release/data/experiment/html/DAPARdata.html)
-- [PECA/ROPECA](https://bioconductor.org/packages/release/bioc/html/PECA.html)
+- [limma](https://bioconductor.org/packages/limma/) and
+  [DEqMS](https://bioconductor.org/packages/DEqMS/): moderated t-tests
+  on a protein matrix; prolfqua’s `limma`, `limma_voom` and `deqms`
+  methods call them
+- [limpa](https://bioconductor.org/packages/limpa/): detection
+  probability curve and precision weights; prolfqua’s `limpa` methods
+  call it
+- [PECA](https://bioconductor.org/packages/PECA/): peptide-median
+  aggregation (PECA, ROPECA); prolfqua’s `ropeca_nested` is derived from
+  it
+- [MSstats](https://bioconductor.org/packages/MSstats/): protein
+  summarisation and linear mixed models
+- [msqrob2](https://bioconductor.org/packages/msqrob2/): robust ridge
+  regression on peptide or protein level, built on QFeatures
+- [proDA](https://bioconductor.org/packages/proDA/): probabilistic
+  dropout model, inference without imputation
+- [DAPAR](https://bioconductor.org/packages/DAPAR/) and
+  [DAPARdata](https://bioconductor.org/packages/DAPARdata/): imputation
+  and statistical analysis behind the Prostar interface
+- [Triqler](https://github.com/statisticalbiotechnology/triqler):
+  Bayesian error propagation from identification to quantification
+  (Python)
 
 ## R packages to compute contrasts from linear and other models
 
@@ -298,8 +335,9 @@ of advantage.
 
 # How to cite?
 
-Please do reference the [prolfqua article at Journal of Proteome
-Research](https://doi.org/10.1021/acs.jproteome.2c00441)
+Please cite the [prolfqua article in the Journal of Proteome
+Research](https://doi.org/10.1021/acs.jproteome.2c00441).
+`citation("prolfqua")` gives the reference as text and as BibTeX.
 
     R> citation('prolfqua')
     To cite prolfqua in publications use:
@@ -319,320 +357,21 @@ Research](https://doi.org/10.1021/acs.jproteome.2c00441)
         doi = {10.1021/acs.jproteome.2c00441},
       }
 
+# Code of Conduct
+
+Please note that this package is released with a [Contributor Code of
+Conduct](https://ropensci.org/code-of-conduct/). By contributing to this
+project, you agree to abide by its terms.
+
 # Package index
 
-## All functions
+## Differential expression analysis
 
-- [`AggregateLimpa`](https://fgcz.github.io/prolfqua/reference/AggregateLimpa.md)
-  : AggregateLimpa
-
-- [`AggregateMedpolish`](https://fgcz.github.io/prolfqua/reference/AggregateMedpolish.md)
-  : AggregateMedpolish
-
-- [`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md)
-  : AggregateRlm
-
-- [`AggregateTopN`](https://fgcz.github.io/prolfqua/reference/AggregateTopN.md)
-  : AggregateTopN
-
-- [`AnalysisConfiguration`](https://fgcz.github.io/prolfqua/reference/AnalysisConfiguration.md)
-  : Analysis Configuration
-
-- [`AnovaExtractor`](https://fgcz.github.io/prolfqua/reference/AnovaExtractor.md)
-  : R6 class for extracting ANOVA results as a data frame
-
-- [`ContrastConfiguration`](https://fgcz.github.io/prolfqua/reference/ContrastConfiguration.md)
-  : Contrast Configuration
-
-- [`Contrasts`](https://fgcz.github.io/prolfqua/reference/Contrasts.md)
-  : Estimate contrasts using Wald Test
-
-- [`ContrastsBinomialFirthNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsBinomialFirthNestedFacade.md)
-  : Firth-penalized detection-count facade for nested input
-
-- [`ContrastsBinomialNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsBinomialNestedFacade.md)
-  : Quasibinomial detection-count facade for nested input
-
-- [`ContrastsDEqMSFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsDEqMSFacade.md)
-  : DEqMS contrast analysis facade
-
-- [`ContrastsDEqMSVoomFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsDEqMSVoomFacade.md)
-  : DEqMS contrast analysis with vooma weights facade
-
-- [`ContrastsFirth`](https://fgcz.github.io/prolfqua/reference/ContrastsFirth.md)
-  : Estimate contrasts using Wald Test
-
-- [`ContrastsFirthFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsFirthFacade.md)
-  : Firth logistic missingness contrast analysis facade
-
-- [`ContrastsHurdleFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsHurdleFacade.md)
-  : Hurdle contrasts: intensity and detection combined with Fisher's
-  method
-
-- [`ContrastsHurdleNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsHurdleNestedFacade.md)
-  : Hurdle contrast facade for nested input
-
-- [`ContrastsInterface`](https://fgcz.github.io/prolfqua/reference/ContrastsInterface.md)
-  : Base class for all Contrasts classes
-
-- [`ContrastsLMFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLMFacade.md)
-  : LM contrast analysis facade
-
-- [`ContrastsLMImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLMImputeFacade.md)
-  : LM contrast analysis with LOD imputation facade
-
-- [`ContrastsLimma`](https://fgcz.github.io/prolfqua/reference/ContrastsLimma.md)
-  : Limma-based contrasts (direct limma pipeline)
-
-- [`ContrastsLimmaFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaFacade.md)
-  : Limma contrast analysis facade
-
-- [`ContrastsLimmaImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaImputeFacade.md)
-  : Limma contrast analysis with LOD imputation facade
-
-- [`ContrastsLimmaVoomFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaVoomFacade.md)
-  : Limma-voom contrast analysis facade
-
-- [`ContrastsLimmaVoomImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaVoomImputeFacade.md)
-  : Limma-voom contrast analysis with LOD imputation facade
-
-- [`ContrastsLimpaFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimpaFacade.md)
-  : Limpa contrast analysis facade
-
-- [`ContrastsLimpaNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimpaNestedFacade.md)
-  : Limpa contrast analysis facade for nested input
-
-- [`ContrastsLmerNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLmerNestedFacade.md)
-  : Lmer (mixed-model) contrast analysis facade for nested input
-
-- [`ContrastsModerated`](https://fgcz.github.io/prolfqua/reference/ContrastsModerated.md)
-  : Limma moderated contrasts
-
-- [`ContrastsModeratedDEqMS`](https://fgcz.github.io/prolfqua/reference/ContrastsModeratedDEqMS.md)
-  : DEqMS count-dependent moderated contrasts
-
-- [`ContrastsPlotter`](https://fgcz.github.io/prolfqua/reference/ContrastsPlotter.md)
-  : plot contrasts
-
-- [`ContrastsRLMFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRLMFacade.md)
-  : RLM contrast analysis facade
-
-- [`ContrastsROPECA`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECA.md)
-  : ROPECA reproducibility-optimization method
-
-- [`ContrastsROPECANestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECANestedFacade.md)
-  : ROPECA contrast analysis facade for nested input
-
-- [`ContrastsROPECAV2`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECAV2.md)
-  : ROPECA V2: median peptide z-score with a correlation-aware null
-
-- [`ContrastsROPECAV2NestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECAV2NestedFacade.md)
-  : ROPECA V2 contrast analysis facade for nested input
-
-- [`ContrastsRfitFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRfitFacade.md)
-  : Rfit rank-based regression contrast analysis facade
-
-- [`ContrastsRfitImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRfitImputeFacade.md)
-  : Rfit rank-regression contrast analysis with LOD imputation facade
-
-- [`ContrastsTable`](https://fgcz.github.io/prolfqua/reference/ContrastsTable.md)
-  : holds results when contrasts are added.
-
-- [`FACADE_REGISTRY`](https://fgcz.github.io/prolfqua/reference/FACADE_REGISTRY.md)
-  : Registry of available contrast facade classes
-
-- [`HierarchyCountsSample`](https://fgcz.github.io/prolfqua/reference/HierarchyCountsSample.md)
-  : Count distinct elements for each level of hierarchy per sample
-
-- [`INTERNAL_FUNCTIONS_BY_FAMILY`](https://fgcz.github.io/prolfqua/reference/INTERNAL_FUNCTIONS_BY_FAMILY.md)
-  : Internal Functions by category
-
-- [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md) :
-  LFQData R6 class
-
-- [`LFQDataPlotter`](https://fgcz.github.io/prolfqua/reference/LFQDataPlotter.md)
-  : LFQDataPlotter —- Create various visualization of the LFQdata
-
-- [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md)
-  : Decorates LFQData with methods to compute statistics of interactions
-
-- [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md)
-  : Summarize LFQData
-
-- [`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md)
-  : converts LFQData object to SummarizedExperiment
-
-- [`LFQDataTransformer`](https://fgcz.github.io/prolfqua/reference/LFQDataTransformer.md)
-  : Decorate LFQData with Methods for transforming Intensities
-
-- [`LR_test()`](https://fgcz.github.io/prolfqua/reference/LR_test.md) :
-  Likelihood ratio test
-
-- [`MissingHelpers`](https://fgcz.github.io/prolfqua/reference/MissingHelpers.md)
-  : Group statistics and limit of detection
-
-- [`Model`](https://fgcz.github.io/prolfqua/reference/Model.md) : R6
-  class representing modelling result
-
-- [`ModelFirth`](https://fgcz.github.io/prolfqua/reference/ModelFirth.md)
-  : R6 class representing modelling result
-
-- [`ModelInterface`](https://fgcz.github.io/prolfqua/reference/ModelInterface.md)
-  : R6 interface class representing modelling result
-
-- [`ModelLimma`](https://fgcz.github.io/prolfqua/reference/ModelLimma.md)
-  : R6 class representing a limma modelling result
-
-- [`PACKAGE_DATA`](https://fgcz.github.io/prolfqua/reference/PACKAGE_DATA.md)
-  : Package Data
-
-- [`R6_extract_values()`](https://fgcz.github.io/prolfqua/reference/R6_extract_values.md)
-  : Extract all value slots in an R6 object
-
-- [`StrategyBinomial`](https://fgcz.github.io/prolfqua/reference/StrategyBinomial.md)
-  : Quasibinomial detection-count strategy
-
-- [`StrategyBinomialFirth`](https://fgcz.github.io/prolfqua/reference/StrategyBinomialFirth.md)
-  : Firth-penalized quasibinomial detection-count strategy
-
-- [`StrategyLM`](https://fgcz.github.io/prolfqua/reference/StrategyLM.md)
-  : Linear model strategy (R6 class)
-
-- [`StrategyLimma`](https://fgcz.github.io/prolfqua/reference/StrategyLimma.md)
-  : R6 class for limma modelling strategy
-
-- [`StrategyLimpa`](https://fgcz.github.io/prolfqua/reference/StrategyLimpa.md)
-  : R6 class for limpa modelling strategy
-
-- [`StrategyLmer`](https://fgcz.github.io/prolfqua/reference/StrategyLmer.md)
-  : Linear mixed-effects model strategy (R6 class)
-
-- [`StrategyLogistf`](https://fgcz.github.io/prolfqua/reference/StrategyLogistf.md)
-  : Firth's logistic regression strategy (R6 class)
-
-- [`StrategyRLM`](https://fgcz.github.io/prolfqua/reference/StrategyRLM.md)
-  : Robust linear model strategy (R6 class)
-
-- [`StrategyRfit`](https://fgcz.github.io/prolfqua/reference/StrategyRfit.md)
-  : Rank-based regression strategy (R6 class)
-
-- [`adjust_p_values()`](https://fgcz.github.io/prolfqua/reference/adjust_p_values.md)
-  : adjust columns
-
-- [`annotation_add_contrasts()`](https://fgcz.github.io/prolfqua/reference/annotation_add_contrasts.md)
-  : DRY function: process and export annotated contrasts
+One call fits a model per protein and tests the contrasts; each method
+is a facade class.
 
 - [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
   : Build a contrast analysis using one of several statistical methods
-
-- [`build_model()`](https://fgcz.github.io/prolfqua/reference/build_model.md)
-  : Build protein models from data
-
-- [`build_model_glm_protein()`](https://fgcz.github.io/prolfqua/reference/build_model_glm_protein.md)
-  : Build Firth logistic model for aggregated LFQData
-
-- [`build_model_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_impute.md)
-  : Build protein models with LOD imputation for failed fits
-
-- [`build_model_limma()`](https://fgcz.github.io/prolfqua/reference/build_model_limma.md)
-  : Build limma model from LFQData
-
-- [`build_model_limma_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_impute.md)
-  : Build limma model with LOD imputation for failed proteins
-
-- [`build_model_limma_voom()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_voom.md)
-  : Build limma model with vooma precision weights (proteomics)
-
-- [`build_model_limma_voom_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_voom_impute.md)
-  : Build limma-voom model with LOD imputation for failed proteins
-
-- [`build_model_limpa()`](https://fgcz.github.io/prolfqua/reference/build_model_limpa.md)
-  : Build limpa vooma model from aggregated LFQData
-
-- [`center_to_reference_cfg()`](https://fgcz.github.io/prolfqua/reference/center_to_reference_cfg.md)
-  : center to reference
-
-- [`df.residual(`*`<rfit_prolfqua>`*`)`](https://fgcz.github.io/prolfqua/reference/df.residual.rfit_prolfqua.md)
-  : Residual degrees of freedom for an augmented rfit fit
-
-- [`fdr_sig_level()`](https://fgcz.github.io/prolfqua/reference/fdr_sig_level.md)
-  : Per-test significance level for FDR-controlled sample-size planning
-
-- [`find_package_file()`](https://fgcz.github.io/prolfqua/reference/find_package_file.md)
-  : find file stored in package
-
-- [`generate_contrasts()`](https://fgcz.github.io/prolfqua/reference/generate_contrasts.md)
-  : Combined generate_contrasts
-
-- [`generate_contrasts_for_factor()`](https://fgcz.github.io/prolfqua/reference/generate_contrasts_for_factor.md)
-  : Single-factor contrasts (pairwise comparisons)
-
-- [`get_uniprot_id_from_fasta_header()`](https://fgcz.github.io/prolfqua/reference/get_uniprot_id_from_fasta_header.md)
-  : Extracts uniprot ID
-
-- [`group_label()`](https://fgcz.github.io/prolfqua/reference/group_label.md)
-  : group label function
-
-- [`impute_from_model()`](https://fgcz.github.io/prolfqua/reference/impute_from_model.md)
-  : Fill missing responses with predictions from per-subject linear
-  models
-
-- [`interaction_contrasts()`](https://fgcz.github.io/prolfqua/reference/interaction_contrasts.md)
-  : Interaction contrasts (difference of differences)
-
-- [`is_contaminant()`](https://fgcz.github.io/prolfqua/reference/is_contaminant.md)
-  : Detect contaminant identifiers
-
-- [`is_decoy()`](https://fgcz.github.io/prolfqua/reference/is_decoy.md)
-  : Detect decoy / reverse-database identifiers
-
-- [`level_specific_contrasts()`](https://fgcz.github.io/prolfqua/reference/level_specific_contrasts.md)
-  : Level-specific contrasts (per secondary level)
-
-- [`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
-  : Build LFQData from wide matrices
-
-- [`list_facades()`](https://fgcz.github.io/prolfqua/reference/list_facades.md)
-  : List currently registered contrast facades
-
-- [`list_to_AnalysisConfiguration()`](https://fgcz.github.io/prolfqua/reference/list_to_AnalysisConfiguration.md)
-  : read minimal yaml to reconstruct configuration
-
-- [`list_to_ContrastConfiguration()`](https://fgcz.github.io/prolfqua/reference/list_to_ContrastConfiguration.md)
-  : Rebuild a ContrastConfiguration from a list
-
-- [`lookup_facade()`](https://fgcz.github.io/prolfqua/reference/lookup_facade.md)
-  : Look up a contrast facade by short name
-
-- [`main_effect_contrasts()`](https://fgcz.github.io/prolfqua/reference/main_effect_contrasts.md)
-  : main effects contrasts
-
-- [`matrix_to_tibble()`](https://fgcz.github.io/prolfqua/reference/matrix_to_tibble.md)
-  : matrix or data.frame to tibble (taken from tidyquant)
-
-- [`merge_contrasts_results()`](https://fgcz.github.io/prolfqua/reference/merge_contrasts_results.md)
-  : Merge contrast results coming from two different model.
-
-- [`nobs(`*`<rfit_prolfqua>`*`)`](https://fgcz.github.io/prolfqua/reference/nobs.rfit_prolfqua.md)
-  : Number of observations in an augmented rfit fit
-
-- [`nr_children_experiment()`](https://fgcz.github.io/prolfqua/reference/nr_children_experiment.md)
-  : Max nr_children across samples per hierarchy unit
-
-- [`nr_features_experiment()`](https://fgcz.github.io/prolfqua/reference/nr_features_experiment.md)
-  : Count distinct child features per hierarchy unit
-
-- [`nr_obs_sample()`](https://fgcz.github.io/prolfqua/reference/nr_obs_sample.md)
-  : Sum of observed children per hierarchy unit and sample
-
-- [`pivot_model_contrasts_to_wide()`](https://fgcz.github.io/prolfqua/reference/pivot_model_contrasts_to_wide.md)
-  : pivot model contrasts matrix to wide format produced by
-  \`contrasts_linfct\` and ...
-
-- [`power_fdr_prior_n()`](https://fgcz.github.io/prolfqua/reference/power_fdr_prior_n.md)
-  : Plan sample size from a pilot variance prior and a planned effect
-  distribution
-
 - [`print(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   [`summary(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   [`print(`*`<summary.ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
@@ -642,73 +381,171 @@ Research](https://doi.org/10.1021/acs.jproteome.2c00441)
   [`formula(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   [`nobs(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   [`fitted(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`predict(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   [`residuals(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   [`plot(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
   : Inspect a fitted prolfqua analysis
-
-- [`prolfqua_data()`](https://fgcz.github.io/prolfqua/reference/prolfqua_data.md)
-  : load data from prolfqua
-
+- [`list_facades()`](https://fgcz.github.io/prolfqua/reference/list_facades.md)
+  : List currently registered contrast facades
+- [`lookup_facade()`](https://fgcz.github.io/prolfqua/reference/lookup_facade.md)
+  : Look up a contrast facade by short name
 - [`register_facade()`](https://fgcz.github.io/prolfqua/reference/register_facade.md)
   : Register a contrast facade class
+- [`ContrastsFacadeBase`](https://fgcz.github.io/prolfqua/reference/ContrastsFacadeBase.md)
+  : Base class for contrast analysis facades
+- [`FACADE_REGISTRY`](https://fgcz.github.io/prolfqua/reference/FACADE_REGISTRY.md)
+  : Registry of available contrast facade classes
+- [`merge_contrasts_results()`](https://fgcz.github.io/prolfqua/reference/merge_contrasts_results.md)
+  : Merge contrast results coming from two different model.
+- [`pivot_model_contrasts_to_wide()`](https://fgcz.github.io/prolfqua/reference/pivot_model_contrasts_to_wide.md)
+  : Pivot long-format model contrasts to wide format (deprecated)
+- [`impute_from_model()`](https://fgcz.github.io/prolfqua/reference/impute_from_model.md)
+  : Fill missing responses with predictions from per-feature linear
+  models
+
+## Data container
+
+LFQData and the objects returned by its get\_ methods.
+
+- [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md) :
+  LFQData R6 class
+- [`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+  : Build LFQData from wide matrices
+- [`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md)
+  : Convert an LFQData object to a SummarizedExperiment
+- [`plot(`*`<LFQData>`*`)`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md)
+  : Plot an LFQData object
+- [`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md)
+  : Normalize the response of LFQData
+- [`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
+  : Apply a function to every response value of LFQData
+- [`MissingHelpers`](https://fgcz.github.io/prolfqua/reference/MissingHelpers.md)
+  : Group statistics and limit of detection
+
+## Configuration
+
+- [`AnalysisConfiguration`](https://fgcz.github.io/prolfqua/reference/AnalysisConfiguration.md)
+  : Analysis Configuration
+
+- [`ContrastConfiguration`](https://fgcz.github.io/prolfqua/reference/ContrastConfiguration.md)
+  : Contrast Configuration
+
+- [`list_to_contrast_configuration()`](https://fgcz.github.io/prolfqua/reference/list_to_contrast_configuration.md)
+  : Rebuild a ContrastConfiguration from a list
+
+- [`r6_extract_values()`](https://fgcz.github.io/prolfqua/reference/r6_extract_values.md)
+  : Extract all value slots in an R6 object
 
 - [`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md)
   :
 
   Setup a tidy table compatible with a `AnalysisConfiguration`
 
-- [`sigma(`*`<rfit_prolfqua>`*`)`](https://fgcz.github.io/prolfqua/reference/sigma.rfit_prolfqua.md)
-  : Scale estimate for an augmented rfit fit
+- [`list_to_analysis_configuration()`](https://fgcz.github.io/prolfqua/reference/list_to_analysis_configuration.md)
+  : Reconstruct a configuration from minimal YAML
+
+## Contrast definitions
+
+- [`annotation_add_contrasts()`](https://fgcz.github.io/prolfqua/reference/annotation_add_contrasts.md)
+  : Add the contrasts of a two-factor design to a sample annotation
+
+## Models, strategies and contrasts
+
+The steps behind the facades, for inspecting or changing one of them.
+
+- [`ContrastsComparison`](https://fgcz.github.io/prolfqua/reference/ContrastsComparison.md)
+  : Compare the contrasts of several methods on their feature and
+  contrast pairs
+- [`ContrastsFacadeBase`](https://fgcz.github.io/prolfqua/reference/ContrastsFacadeBase.md)
+  : Base class for contrast analysis facades
+- [`ContrastsPlotter`](https://fgcz.github.io/prolfqua/reference/ContrastsPlotter.md)
+  : Plot contrasts
+- [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
+  : Build a contrast analysis using one of several statistical methods
+- [`build_model()`](https://fgcz.github.io/prolfqua/reference/build_model.md)
+  : Build protein models from data
+- [`contrasts_table()`](https://fgcz.github.io/prolfqua/reference/contrasts_table.md)
+  : Contrast object from a ready-made contrast table
+- [`impute_from_model()`](https://fgcz.github.io/prolfqua/reference/impute_from_model.md)
+  : Fill missing responses with predictions from per-feature linear
+  models
+- [`list_facades()`](https://fgcz.github.io/prolfqua/reference/list_facades.md)
+  : List currently registered contrast facades
+- [`lookup_facade()`](https://fgcz.github.io/prolfqua/reference/lookup_facade.md)
+  : Look up a contrast facade by short name
+- [`merge_contrasts_results()`](https://fgcz.github.io/prolfqua/reference/merge_contrasts_results.md)
+  : Merge contrast results coming from two different model.
+- [`nested_model_test()`](https://fgcz.github.io/prolfqua/reference/nested_model_test.md)
+  : Test nested models per feature
+- [`print(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`summary(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`print(`*`<summary.ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`coef(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`vcov(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`confint(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`formula(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`nobs(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`fitted(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`predict(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`residuals(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  [`plot(`*`<ContrastsFacadeBase>`*`)`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md)
+  : Inspect a fitted prolfqua analysis
+- [`register_facade()`](https://fgcz.github.io/prolfqua/reference/register_facade.md)
+  : Register a contrast facade class
+- [`ModelInterface`](https://fgcz.github.io/prolfqua/reference/ModelInterface.md)
+  : R6 interface class representing modelling result
+- [`ContrastsInterface`](https://fgcz.github.io/prolfqua/reference/ContrastsInterface.md)
+  : Base class for all Contrasts classes
+- [`adjust_p_values()`](https://fgcz.github.io/prolfqua/reference/adjust_p_values.md)
+  : Adjust p-values for multiple testing
+
+## Statistics and sample size
+
+- [`fdr_sig_level()`](https://fgcz.github.io/prolfqua/reference/fdr_sig_level.md)
+  : Per-test significance level for FDR-controlled sample-size planning
+- [`null_split_check()`](https://fgcz.github.io/prolfqua/reference/null_split_check.md)
+  : Null-split calibration check of normalization and model
+- [`pooled_variance_explained()`](https://fgcz.github.io/prolfqua/reference/pooled_variance_explained.md)
+  : Variance explained by each term, pooled over features
+- [`power_fdr_prior_n()`](https://fgcz.github.io/prolfqua/reference/power_fdr_prior_n.md)
+  : Plan sample size from a pilot variance prior and a planned effect
+  distribution
+- [`summarize_variance_explained()`](https://fgcz.github.io/prolfqua/reference/summarize_variance_explained.md)
+  : Variance explained by the design, per feature
+
+## Plotting
+
+- [`ContrastsPlotter`](https://fgcz.github.io/prolfqua/reference/ContrastsPlotter.md)
+  : Plot contrasts
+- [`theme_prolfqua()`](https://fgcz.github.io/prolfqua/reference/theme_prolfqua.md)
+  : Prism-style ggplot theme used by all prolfqua plots
+- [`upset_interaction_missing_stats()`](https://fgcz.github.io/prolfqua/reference/upset_interaction_missing_stats.md)
+  : Prepare data for an UpSet plot of observations per group
+- [`volcano_plotly()`](https://fgcz.github.io/prolfqua/reference/volcano_plotly.md)
+  : Interactive volcano plots with plotly
+
+## Simulated data
 
 - [`sim_lfq_data()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data.md)
-  : simulate protein level data with two groups
+  : Simulate LFQ data with its configuration
 
-- [`sim_lfq_data_2factor_config()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data_2factor_config.md)
-  : Simulate data, protein, with config with 2 factors Treatment and
-  Background
+## Utilities
 
-- [`sim_lfq_data_peptide_config()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data_peptide_config.md)
-  : Simulate data, protein and peptide, with config
+- [`format_table()`](https://fgcz.github.io/prolfqua/reference/format_table.md)
+  : Format a table for reports
+- [`is_contaminant()`](https://fgcz.github.io/prolfqua/reference/is_contaminant.md)
+  : Detect contaminant identifiers
+- [`is_decoy()`](https://fgcz.github.io/prolfqua/reference/is_decoy.md)
+  : Detect decoy / reverse-database identifiers
+- [`find_package_file()`](https://fgcz.github.io/prolfqua/reference/find_package_file.md)
+  : Find a file stored in a package
 
-- [`sim_lfq_data_protein_config()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data_protein_config.md)
-  : Simulate data, protein, with config
+## Data
 
-- [`strategy_logistf()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-  [`strategy_rfit()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-  [`strategy_lmer()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-  [`strategy_lm()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-  [`strategy_rlm()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-  : Create Firth's logistic regression strategy
-
-- [`strategy_binomial()`](https://fgcz.github.io/prolfqua/reference/strategy_binomial.md)
-  : Create a quasibinomial detection-count strategy
-
-- [`strategy_binomial_firth()`](https://fgcz.github.io/prolfqua/reference/strategy_binomial_firth.md)
-  : Create a Firth-penalized quasibinomial detection-count strategy
-
-- [`strategy_limma()`](https://fgcz.github.io/prolfqua/reference/strategy_limma.md)
-  : Create limma modelling strategy
-
-- [`strategy_limpa()`](https://fgcz.github.io/prolfqua/reference/strategy_limpa.md)
-  : Create limpa modelling strategy
-
-- [`summarize_stats_factors()`](https://fgcz.github.io/prolfqua/reference/summarize_stats_factors.md)
-  : compute var sd etc for all factor levels
-
-- [`table_facade()`](https://fgcz.github.io/prolfqua/reference/table_facade.md)
-  : table facade to easily switch implementations
-
-- [`upset_interaction_missing_stats()`](https://fgcz.github.io/prolfqua/reference/upset_interaction_missing_stats.md)
-  : UpSetR plot from interaction_missing_stats
-
-- [`vcov(`*`<rfit_prolfqua>`*`)`](https://fgcz.github.io/prolfqua/reference/vcov.rfit_prolfqua.md)
-  : Named variance-covariance matrix for an augmented rfit fit
-
-- [`volcano_plotly()`](https://fgcz.github.io/prolfqua/reference/volcano_plotly.md)
-  : volcano plotly
-
-- [`which_missing()`](https://fgcz.github.io/prolfqua/reference/which_missing.md)
-  : add missing values to x vector based on the values of x
+- [`PACKAGE_DATA`](https://fgcz.github.io/prolfqua/reference/PACKAGE_DATA.md)
+  : Package Data
+- [`prolfqua_data()`](https://fgcz.github.io/prolfqua/reference/prolfqua_data.md)
+  : Load a dataset from prolfqua
 
 # Articles
 
@@ -718,8 +555,6 @@ Research](https://doi.org/10.1021/acs.jproteome.2c00441)
   prolfqua](https://fgcz.github.io/prolfqua/articles/prolfqua.md):
 - [Importing your data:
   AnalysisConfiguration](https://fgcz.github.io/prolfqua/articles/CreatingConfigurations.md):
-- [Transforming and calibrating LFQ
-  data](https://fgcz.github.io/prolfqua/articles/TransformingLFQData.md):
 - [Comparing Two Groups with
   prolfqua](https://fgcz.github.io/prolfqua/articles/Comparing2Groups.md):
 - [All modelling methods at a
@@ -732,6 +567,8 @@ Research](https://doi.org/10.1021/acs.jproteome.2c00441)
   PCA](https://fgcz.github.io/prolfqua/articles/ModelBasedImputation.md):
 - [QC and Sample Size
   Estimation](https://fgcz.github.io/prolfqua/articles/QualityControlAndSampleSizeEstimation.md):
+- [Transforming and calibrating LFQ
+  data](https://fgcz.github.io/prolfqua/articles/TransformingLFQData.md):
 
 ### More articles
 
@@ -739,5 +576,5 @@ Research](https://doi.org/10.1021/acs.jproteome.2c00441)
   dataset](https://fgcz.github.io/prolfqua/articles/ComparingMethods.md):
 - [Simulating peptide-level
   data](https://fgcz.github.io/prolfqua/articles/SimulateData.md):
-- [Under the hood: strategy, model and
-  contrasts](https://fgcz.github.io/prolfqua/articles/LowLevelAPI.md):
+- [Per-protein models and coefficient
+  weights](https://fgcz.github.io/prolfqua/articles/LowLevelAPI.md):

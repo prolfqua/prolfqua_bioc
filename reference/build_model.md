@@ -1,223 +1,128 @@
 # Build protein models from data
 
-Build protein models from data
+Fits one model per feature (by default per protein) and returns the fits
+with their status. Failed fits are kept as rows without a model. Use it
+for coefficients and ANOVA tables; for contrasts use
+[`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md).
 
 ## Usage
 
 ``` r
-build_model(
-  data,
-  model_strategy,
-  subject_id = if (inherits(data, "LFQData")) {
-     data$subject_id()
- } else {
-    
-    "protein_Id"
- },
-  model_name = model_strategy$model_name
-)
+build_model(lfqdata, modelstr, method = "lm", ...)
 ```
 
 ## Arguments
 
-- data:
+- lfqdata:
 
-  data - a data frame or LFQData object
+  [LFQData](https://fgcz.github.io/prolfqua/reference/LFQData.md) object
+  with the data and its configuration
 
-- model_strategy:
+- modelstr:
 
-  model strategy object (e.g. from strategy_lmer or strategy_lm)
+  right-hand side of the model formula, e.g. `"~ group_"`; the response
+  of `lfqdata` is prepended
 
-- subject_id:
+- method:
 
-  grouping variable
+  model fitted per feature: `"lm"` (linear model), `"lmer"` (linear
+  mixed model, [`lme4::lmer`](https://rdrr.io/pkg/lme4/man/lmer.html)),
+  `"rlm"` (robust linear model,
+  [`MASS::rlm`](https://rdrr.io/pkg/MASS/man/rlm.html)) or `"rfit"`
+  (rank-based regression,
+  [`Rfit::rfit`](https://rdrr.io/pkg/Rfit/man/rfit.html))
 
-- model_name:
+- ...:
 
-  model name
+  arguments of the method:
+
+  all
+
+  :   `model_name`, name of the model in the results
+
+  `"lm"`
+
+  :   `weights`, a column of `lfqdata` with observation weights (default
+      none)
+
+  `"lmer"`
+
+  :   `control`, arguments of
+      [`lme4::lmerControl()`](https://rdrr.io/pkg/lme4/man/lmerControl.html),
+      e.g. `list(optimizer = "bobyqa")`
+
+  `"rlm"`
+
+  :   `control`, `maxit` (default 20) and `acc` (default 1e-4, relative
+      change of the IRLS residuals)
+
+  `"rfit"`
+
+  :   `control`, `maxit` (default 200) and `reltol` (default
+      `.Machine$double.eps^(3/4)`) of the minimisation of Jaeckel's
+      dispersion
 
 ## Value
 
-a object of class
-[`Model`](https://fgcz.github.io/prolfqua/reference/Model.md)
+a model object with the methods of
+[ModelInterface](https://fgcz.github.io/prolfqua/reference/ModelInterface.md)
+(`$get_coefficients()`, `$get_anova()`, their plots) and the table of
+fits `$model_df`
 
 ## See also
 
-[`model_analyse`](https://fgcz.github.io/prolfqua/reference/model_analyse.md),
-[`strategy_lmer`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-[`strategy_lm`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-
 Other modelling:
-[`AnovaExtractor`](https://fgcz.github.io/prolfqua/reference/AnovaExtractor.md),
-[`Contrasts`](https://fgcz.github.io/prolfqua/reference/Contrasts.md),
-[`ContrastsDEqMSFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsDEqMSFacade.md),
-[`ContrastsDEqMSVoomFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsDEqMSVoomFacade.md),
+[`ContrastsComparison`](https://fgcz.github.io/prolfqua/reference/ContrastsComparison.md),
 [`ContrastsFacadeBase`](https://fgcz.github.io/prolfqua/reference/ContrastsFacadeBase.md),
-[`ContrastsFirth`](https://fgcz.github.io/prolfqua/reference/ContrastsFirth.md),
-[`ContrastsFirthFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsFirthFacade.md),
-[`ContrastsHurdleFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsHurdleFacade.md),
-[`ContrastsHurdleNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsHurdleNestedFacade.md),
-[`ContrastsLMFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLMFacade.md),
-[`ContrastsLMImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLMImputeFacade.md),
-[`ContrastsLimma`](https://fgcz.github.io/prolfqua/reference/ContrastsLimma.md),
-[`ContrastsLimmaFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaFacade.md),
-[`ContrastsLimmaImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaImputeFacade.md),
-[`ContrastsLimmaVoomFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaVoomFacade.md),
-[`ContrastsLimmaVoomImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimmaVoomImputeFacade.md),
-[`ContrastsLimpaFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimpaFacade.md),
-[`ContrastsLimpaNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLimpaNestedFacade.md),
-[`ContrastsLmerNestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsLmerNestedFacade.md),
-[`ContrastsModerated`](https://fgcz.github.io/prolfqua/reference/ContrastsModerated.md),
-[`ContrastsModeratedDEqMS`](https://fgcz.github.io/prolfqua/reference/ContrastsModeratedDEqMS.md),
 [`ContrastsPlotter`](https://fgcz.github.io/prolfqua/reference/ContrastsPlotter.md),
-[`ContrastsRLMFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRLMFacade.md),
-[`ContrastsROPECA`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECA.md),
-[`ContrastsROPECANestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECANestedFacade.md),
-[`ContrastsROPECAV2`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECAV2.md),
-[`ContrastsROPECAV2NestedFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsROPECAV2NestedFacade.md),
-[`ContrastsRfitFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRfitFacade.md),
-[`ContrastsRfitImputeFacade`](https://fgcz.github.io/prolfqua/reference/ContrastsRfitImputeFacade.md),
-[`ContrastsTable`](https://fgcz.github.io/prolfqua/reference/ContrastsTable.md),
 [`INTERNAL_FUNCTIONS_BY_FAMILY`](https://fgcz.github.io/prolfqua/reference/INTERNAL_FUNCTIONS_BY_FAMILY.md),
-[`LR_test()`](https://fgcz.github.io/prolfqua/reference/LR_test.md),
-[`Model`](https://fgcz.github.io/prolfqua/reference/Model.md),
-[`ModelFirth`](https://fgcz.github.io/prolfqua/reference/ModelFirth.md),
-[`ModelLimma`](https://fgcz.github.io/prolfqua/reference/ModelLimma.md),
-[`StrategyLM`](https://fgcz.github.io/prolfqua/reference/StrategyLM.md),
-[`StrategyLimma`](https://fgcz.github.io/prolfqua/reference/StrategyLimma.md),
-[`StrategyLimpa`](https://fgcz.github.io/prolfqua/reference/StrategyLimpa.md),
-[`StrategyLmer`](https://fgcz.github.io/prolfqua/reference/StrategyLmer.md),
-[`StrategyLogistf`](https://fgcz.github.io/prolfqua/reference/StrategyLogistf.md),
-[`StrategyRLM`](https://fgcz.github.io/prolfqua/reference/StrategyRLM.md),
-[`StrategyRfit`](https://fgcz.github.io/prolfqua/reference/StrategyRfit.md),
 [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md),
-[`build_model_glm_protein()`](https://fgcz.github.io/prolfqua/reference/build_model_glm_protein.md),
-[`build_model_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_impute.md),
-[`build_model_limma()`](https://fgcz.github.io/prolfqua/reference/build_model_limma.md),
-[`build_model_limma_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_impute.md),
-[`build_model_limma_voom()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_voom.md),
-[`build_model_limma_voom_impute()`](https://fgcz.github.io/prolfqua/reference/build_model_limma_voom_impute.md),
-[`build_model_limpa()`](https://fgcz.github.io/prolfqua/reference/build_model_limpa.md),
-[`build_model_logistf()`](https://fgcz.github.io/prolfqua/reference/build_model_logistf.md),
-[`compute_borrowed_variance()`](https://fgcz.github.io/prolfqua/reference/compute_borrowed_variance.md),
-[`compute_borrowed_variance_limma()`](https://fgcz.github.io/prolfqua/reference/compute_borrowed_variance_limma.md),
-[`compute_contrast()`](https://fgcz.github.io/prolfqua/reference/compute_contrast.md),
-[`compute_lmer_contrast()`](https://fgcz.github.io/prolfqua/reference/compute_lmer_contrast.md),
-[`df.residual.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/df.residual.rfit_prolfqua.md),
-[`get_anova_df()`](https://fgcz.github.io/prolfqua/reference/get_anova_df.md),
-[`get_complete_model_fit()`](https://fgcz.github.io/prolfqua/reference/get_complete_model_fit.md),
-[`get_p_values_pbeta()`](https://fgcz.github.io/prolfqua/reference/get_p_values_pbeta.md),
-[`group_label()`](https://fgcz.github.io/prolfqua/reference/group_label.md),
+[`contrasts_table()`](https://fgcz.github.io/prolfqua/reference/contrasts_table.md),
 [`impute_from_model()`](https://fgcz.github.io/prolfqua/reference/impute_from_model.md),
-[`impute_refit_singular()`](https://fgcz.github.io/prolfqua/reference/impute_refit_singular.md),
-[`linfct_from_model()`](https://fgcz.github.io/prolfqua/reference/linfct_from_model.md),
-[`linfct_matrix_contrasts()`](https://fgcz.github.io/prolfqua/reference/linfct_matrix_contrasts.md),
 [`list_facades()`](https://fgcz.github.io/prolfqua/reference/list_facades.md),
 [`lookup_facade()`](https://fgcz.github.io/prolfqua/reference/lookup_facade.md),
 [`merge_contrasts_results()`](https://fgcz.github.io/prolfqua/reference/merge_contrasts_results.md),
-[`model_analyse()`](https://fgcz.github.io/prolfqua/reference/model_analyse.md),
-[`model_summary()`](https://fgcz.github.io/prolfqua/reference/model_summary.md),
-[`moderated_p_deqms()`](https://fgcz.github.io/prolfqua/reference/moderated_p_deqms.md),
-[`moderated_p_deqms_long()`](https://fgcz.github.io/prolfqua/reference/moderated_p_deqms_long.md),
-[`moderated_p_limma()`](https://fgcz.github.io/prolfqua/reference/moderated_p_limma.md),
-[`new_imputed_model()`](https://fgcz.github.io/prolfqua/reference/new_imputed_model.md),
-[`nobs.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/nobs.rfit_prolfqua.md),
-[`pivot_model_contrasts_to_wide()`](https://fgcz.github.io/prolfqua/reference/pivot_model_contrasts_to_wide.md),
+[`nested_model_test()`](https://fgcz.github.io/prolfqua/reference/nested_model_test.md),
 [`prolfqua_analysis_methods`](https://fgcz.github.io/prolfqua/reference/prolfqua_analysis_methods.md),
-[`register_facade()`](https://fgcz.github.io/prolfqua/reference/register_facade.md),
-[`sigma.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/sigma.rfit_prolfqua.md),
-[`sim_build_models_lm()`](https://fgcz.github.io/prolfqua/reference/sim_build_models_lm.md),
-[`sim_build_models_lmer()`](https://fgcz.github.io/prolfqua/reference/sim_build_models_lmer.md),
-[`sim_build_models_logistf()`](https://fgcz.github.io/prolfqua/reference/sim_build_models_logistf.md),
-[`sim_make_model_lm()`](https://fgcz.github.io/prolfqua/reference/sim_make_model_lm.md),
-[`sim_make_model_lmer()`](https://fgcz.github.io/prolfqua/reference/sim_make_model_lmer.md),
-[`strategy_limma()`](https://fgcz.github.io/prolfqua/reference/strategy_limma.md),
-[`strategy_limpa()`](https://fgcz.github.io/prolfqua/reference/strategy_limpa.md),
-[`strategy_logistf()`](https://fgcz.github.io/prolfqua/reference/strategy.md),
-[`summary_ROPECA_median_p_scaled()`](https://fgcz.github.io/prolfqua/reference/summary_ROPECA_median_p_scaled.md),
-[`vcov.rfit_prolfqua()`](https://fgcz.github.io/prolfqua/reference/vcov.rfit_prolfqua.md)
+[`register_facade()`](https://fgcz.github.io/prolfqua/reference/register_facade.md)
 
 ## Examples
 
 ``` r
-D <- prolfqua::sim_lfq_data_peptide_config(Nprot = 20, weight_missing = 0.1)
+istar <- sim_lfq_data(n_proteins = 20)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
-D$data$abundance |> is.na() |> sum()
-#> [1] 68
-D <- prolfqua::sim_lfq_data_peptide_config(Nprot = 20, weight_missing = 0.1, seed =3)
-#> creating sampleName from file_name column
-D$data$abundance |> is.na() |> sum()
-#> [1] 59
-model_name <- "f_condtion_r_peptide"
-formula_randomPeptide <-
-  strategy_lmer("abundance  ~ group_ + (1 | peptide_Id) + (1 | sampleName)",
-   model_name = model_name)
-
-
-mod <- prolfqua::build_model(
- D$data,
- formula_randomPeptide,
- model_name = model_name,
- subject_id = D$config$hierarchy_keys_depth())
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> Warning: There were 6 warnings in `dplyr::mutate()`.
-#> The first warning was:
-#> ℹ In argument: `linear_model = purrr::map(data, model_strategy$model_fun, pb =
-#>   pb)`.
-#> ℹ In group 1: `protein_Id = "0GRprF~7339"`.
-#> Caused by warning:
-#> ! grouping factors must have > 1 sampled level
-#> ℹ Run `dplyr::last_dplyr_warnings()` to see the 5 remaining warnings.
-aovtable <- mod$get_anova()
-
-mod <- prolfqua::build_model(
- LFQData$new(D$data, D$config),
- formula_randomPeptide,
- model_name = model_name)
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> boundary (singular) fit: see help('isSingular')
-#> Warning: There were 6 warnings in `dplyr::mutate()`.
-#> The first warning was:
-#> ℹ In argument: `linear_model = purrr::map(data, model_strategy$model_fun, pb =
-#>   pb)`.
-#> ℹ In group 1: `protein_Id = "0GRprF~7339"`.
-#> Caused by warning:
-#> ! grouping factors must have > 1 sampled level
-#> ℹ Run `dplyr::last_dplyr_warnings()` to see the 5 remaining warnings.
-model_summary(mod)
-#> $exists
-#> 
-#> FALSE  TRUE 
-#>     6    14 
-#> 
-#> $isSingular
-#> 
-#> TRUE 
-#>   14 
-#> 
+#> setup_analysis: dropped 5 unconfigured columns: average_prot_abundance, sd, mean, N, Replicate.
+#> setup_analysis: added 34 rows with NA response for feature and sample combinations absent from the input.
+lfqdata <- LFQData$new(istar$data, istar$config)
+mod <- build_model(lfqdata, "~ group_")
+#> fit (Model): 34 missing responses dropped (e.g. 0m5WN4~1448, 9VUkAq~4562, At886V~3296, BEJI92~9143, CtOJ9t~2837, ...): NA response (missing observation) left out of the fit
+#> See $provenance().
+head(mod$get_coefficients())
+#> # A tibble: 6 × 9
+#> # Groups:   protein_Id [2]
+#>   protein_Id  term       estimate std.error    df statistic  p.value is_singular
+#>   <chr>       <chr>         <dbl>     <dbl> <int>     <dbl>    <dbl> <lgl>      
+#> 1 0EfVhX~5954 (Intercep…   24.6       0.805     9    30.5   2.12e-10 FALSE      
+#> 2 0EfVhX~5954 group_B       2.42      1.14      9     2.13  6.23e- 2 FALSE      
+#> 3 0EfVhX~5954 group_Ctrl   -2.72      1.14      9    -2.39  4.06e- 2 FALSE      
+#> 4 0m5WN4~1448 (Intercep…   17.7       0.599     5    29.5   8.45e- 7 FALSE      
+#> 5 0m5WN4~1448 group_B      -0.924     0.848     5    -1.09  3.25e- 1 FALSE      
+#> 6 0m5WN4~1448 group_Ctrl   -0.600     0.734     5    -0.817 4.51e- 1 FALSE      
+#> # ℹ 1 more variable: nr_coef <int>
+head(mod$get_anova())
+#> # A tibble: 6 × 10
+#>   protein_Id  term      df  sumsq meansq statistic   p.value is_singular nr_coef
+#>   <chr>       <chr>  <int>  <dbl>  <dbl>     <dbl>     <dbl> <lgl>         <int>
+#> 1 0EfVhX~5954 group_     2 53.0   26.5      10.2   0.00484   FALSE             3
+#> 2 0m5WN4~1448 group_     2  0.892  0.446     0.621 0.574     FALSE             3
+#> 3 7cbcrd~8305 group_     2 19.1    9.56     14.6   0.00149   FALSE             3
+#> 4 9VUkAq~4562 group_     2  2.01   1.01      1.02  0.410     FALSE             3
+#> 5 At886V~3296 group_     2  4.23   2.12      1.50  0.296     FALSE             3
+#> 6 BEJI92~9143 group_     2 90.2   45.1      60.6   0.0000147 FALSE             3
+#> # ℹ 1 more variable: FDR <dbl>
+mod_rlm <- build_model(lfqdata, "~ group_", method = "rlm", model_name = "robust")
+#> fit (robust): 34 missing responses dropped (e.g. 0m5WN4~1448, 9VUkAq~4562, At886V~3296, BEJI92~9143, CtOJ9t~2837, ...): NA response (missing observation) left out of the fit
+#> See $provenance().
+stopifnot(identical(mod_rlm$model_name, "robust"))
 ```

@@ -21,19 +21,24 @@ For peptides:
   the peptide abundance and $`\sigma`$
 
 ``` r
-peptideAbundances <- prolfqua::sim_lfq_data(PEPTIDE = TRUE)
+peptideAbundances <- prolfqua::sim_lfq_data(level = "peptide", n_proteins = 20, with_missing = FALSE)$data
+peptideAbundances <- peptideAbundances[, c("sample", "group_", "protein_Id", "peptide_Id", "abundance")]
 ```
 
 ## Analyse simulated data with prolfqua
 
+Each simulated row is one peptide, so it counts as one child of its
+protein (`nr_children`).
+
 ``` r
 library(prolfqua)
 
+peptideAbundances$nr_children <- 1L
 config <- AnalysisConfiguration$new()
 config$file_name = "sample"
-config$factors["group_"] = "group"
-config$hierarchy[["protein_Id"]] = "proteinID"
-config$hierarchy[["peptide_Id"]] = "peptideID"
+config$factors["group_"] = "group_"
+config$hierarchy[["protein_Id"]] = "protein_Id"
+config$hierarchy[["peptide_Id"]] = "peptide_Id"
 config$set_response("abundance")
 
 adata <- setup_analysis(peptideAbundances, config)
@@ -64,14 +69,14 @@ lfqdata$factors()
     ## 12 Ctrl_V4 Ctrl_V4    Ctrl
 
 ``` r
-pl <- lfqdata$get_Plotter()
-lfqdata$hierarchy_counts()
+pl <- lfqdata$get_plotter()
+lfqdata$get_summariser()$hierarchy_counts()
 ```
 
-    ## # A tibble: 1 × 3
-    ##   isotopeLabel protein_Id peptide_Id
-    ##   <chr>             <int>      <int>
-    ## 1 light                16         60
+    ## # A tibble: 1 × 2
+    ##   protein_Id peptide_Id
+    ##        <int>      <int>
+    ## 1         13         71
 
 ``` r
 lfqdata$relevant_hierarchy_keys()
@@ -103,7 +108,7 @@ contr_spec <- c(
 )
 fa_pep <- build_contrast_analysis(lfqdata, "~ group_", contr_spec, method = "lm")
 res_pep <- fa_pep$get_contrasts()
-fa_pep$get_Plotter()$volcano()$FDR
+fa_pep$get_plotter()$volcano()$FDR
 ```
 
 ![](SimulateData_files/figure-html/fit_peptide_model-1.png)
@@ -114,7 +119,7 @@ Proteins with at least one peptide with FDR \< 0.05:
 xx <- dplyr::filter(res_pep, FDR < 0.05)
 signif <- lfqdata$get_copy()
 signif$set_data(signif$data_long() |> dplyr::filter(protein_Id %in% xx$protein_Id))
-signif$get_Plotter()$heatmap()
+signif$get_plotter()$heatmap()
 ```
 
 ![](SimulateData_files/figure-html/significant_proteins-1.png)
@@ -123,12 +128,12 @@ signif$get_Plotter()$heatmap()
 
 ``` r
 lfqdata$set_config_value("hierarchy_depth", 1)
-protData <- lfqdata$get_Aggregator()$aggregate()
+protData <- lfqdata$get_aggregator()$aggregate()
 ```
 
 ``` r
 fa_prot <- build_contrast_analysis(protData, "~ group_", contr_spec, method = "lm_impute")
-fa_prot$get_Plotter()$volcano()$FDR
+fa_prot$get_plotter()$volcano()$FDR
 ```
 
 ![](SimulateData_files/figure-html/protein_model_contrasts-1.png)
@@ -164,36 +169,36 @@ sessionInfo()
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] prolfqua_0.99.14
+    ## [1] prolfqua_1.1.2
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] tidyselect_1.2.1      viridisLite_0.4.3     dplyr_1.2.1          
-    ##  [4] farver_2.1.2          S7_1.0.0              fastmap_1.2.0        
+    ##  [4] farver_2.1.2          S7_1.0.1              fastmap_1.2.0        
     ##  [7] promises_1.5.0        digest_0.6.39         mime_0.13            
     ## [10] lifecycle_1.0.5       cluster_2.1.8.3       statmod_1.5.2        
     ## [13] magrittr_2.0.5        compiler_4.6.2        rlang_1.3.0          
-    ## [16] sass_0.4.10           progress_1.2.3        tools_4.6.2          
+    ## [16] sass_0.5.0            progress_1.2.3        tools_4.6.2          
     ## [19] utf8_1.2.6            yaml_2.3.12           data.table_1.18.6.1  
     ## [22] knitr_1.52            prettyunits_1.2.0     labeling_0.4.3       
     ## [25] htmlwidgets_1.6.4     RColorBrewer_1.1-3    withr_3.0.3          
     ## [28] purrr_1.2.2           BiocGenerics_0.58.1   desc_1.4.3           
     ## [31] grid_4.6.2            stats4_4.6.2          xtable_1.8-8         
-    ## [34] colorspace_2.1-4      ggplot2_4.0.4         scales_1.4.0         
+    ## [34] colorspace_2.1-4      ggplot2_4.0.5         scales_1.4.0         
     ## [37] iterators_1.0.14      MASS_7.3-66           cli_3.6.6            
     ## [40] rmarkdown_2.32        crayon_1.5.3          ragg_1.5.2           
     ## [43] generics_0.1.4        otel_0.3.0            httr_1.4.9           
     ## [46] rjson_0.2.23          cachem_1.1.0          stringr_1.6.0        
     ## [49] parallel_4.6.2        matrixStats_1.5.0     vctrs_0.7.3          
-    ## [52] jsonlite_2.0.0        hms_1.1.4             IRanges_2.46.0       
-    ## [55] GetoptLong_1.1.1      S4Vectors_0.50.3      ggrepel_0.9.8        
-    ## [58] clue_0.3-68           systemfonts_1.3.3     crosstalk_1.2.2      
+    ## [52] jsonlite_2.0.0        IRanges_2.46.0        GetoptLong_1.1.1     
+    ## [55] hms_1.1.4             S4Vectors_0.50.3      ggrepel_0.9.8        
+    ## [58] clue_0.3-68           systemfonts_1.3.5     crosstalk_1.2.2      
     ## [61] foreach_1.5.2         limma_3.68.5          plotly_4.12.1        
     ## [64] tidyr_1.3.2           jquerylib_0.1.4       glue_1.8.1           
     ## [67] pkgdown_2.2.1         codetools_0.2-20      stringi_1.8.9        
     ## [70] gtable_0.3.6          shape_1.4.6.1         later_1.4.8          
     ## [73] ComplexHeatmap_2.28.0 tibble_3.3.1          pillar_1.11.1        
     ## [76] htmltools_0.5.9       circlize_0.4.18       R6_2.6.1             
-    ## [79] textshaping_1.0.5     doParallel_1.0.17     evaluate_1.0.5       
-    ## [82] shiny_1.14.0          png_0.1-9             httpuv_1.6.17        
-    ## [85] bslib_0.12.0          Rcpp_1.1.2            xfun_0.62            
+    ## [79] textshaping_1.1.0     doParallel_1.0.17     evaluate_1.0.5       
+    ## [82] shiny_1.15.0          png_0.1-9             httpuv_1.6.17        
+    ## [85] bslib_0.12.0          Rcpp_1.1.2            xfun_0.63            
     ## [88] fs_2.1.0              pkgconfig_2.0.3       GlobalOptions_0.1.4

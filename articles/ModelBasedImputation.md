@@ -13,7 +13,7 @@ value, and with it exactly these proteins.
 ``` r
 library(prolfqua)
 library(ggplot2)
-sim <- sim_lfq_data_protein_config(Nprot = 100, weight_missing = 0.5, seed = 1234)
+sim <- sim_lfq_data(n_proteins = 100, weight_missing = 0.5, seed = 1234)
 lfq <- LFQData$new(sim$data, sim$config)
 
 wide <- lfq$data_wide(as.matrix = TRUE)$data
@@ -94,7 +94,7 @@ of their mean intensities. Pass `lod` to
 to use a LOD of your own.
 
 ``` r
-MissingHelpers$new(lfq$data_long(), lfq$get_config())$get_lod()
+MissingHelpers$new(lfq)$get_lod()
 ```
 
     ## [1] 15.97769
@@ -125,16 +125,12 @@ heatmaps with that row order, so each row shows the same protein before
 and after.
 
 ``` r
-before <- lfq$data_wide(as.matrix = TRUE)
 after <- filled$lfqdata$data_wide(as.matrix = TRUE)
 row_order <- rownames(after$data)[hclust(dist(t(scale(t(after$data)))))$order]
 ```
 
 ``` r
-ht_before <- plot_heatmap(
-  before$data, before$annotation, lfq$factor_keys(), lfq$sample_name(),
-  na_fraction = 1, row_order = row_order
-)
+ht_before <- lfq$get_plotter()$heatmap(row_order = row_order)
 ht_before
 ```
 
@@ -144,10 +140,7 @@ grey.](ModelBasedImputation_files/figure-html/heatmapBefore-1.png)
 Before imputation: missing cells are grey.
 
 ``` r
-ht_after <- plot_heatmap(
-  after$data, after$annotation, lfq$factor_keys(), lfq$sample_name(),
-  na_fraction = 1, row_order = row_order
-)
+ht_after <- filled$lfqdata$get_plotter()$heatmap(row_order = row_order)
 ht_after
 ```
 
@@ -164,9 +157,9 @@ after imputation it uses all proteins.
 ``` r
 n_complete <- sum(filled$summary$route == "complete")
 gridExtra::grid.arrange(
-  lfq$get_Plotter()$pca() +
+  lfq$get_plotter()$pca() +
     ggtitle(paste0("Before imputation: ", n_complete, " complete proteins")),
-  filled$lfqdata$get_Plotter()$pca() +
+  filled$lfqdata$get_plotter()$pca() +
     ggtitle(paste0("After imputation: ", nrow(filled$summary), " proteins")),
   ncol = 1
 )
@@ -213,20 +206,20 @@ sessionInfo()
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] ggplot2_4.0.4    prolfqua_0.99.14 BiocStyle_2.40.0
+    ## [1] ggplot2_4.0.5    prolfqua_1.1.2   BiocStyle_2.40.0
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] shape_1.4.6.1         circlize_0.4.18       gtable_0.3.6         
-    ##  [4] rjson_0.2.23          xfun_0.62             bslib_0.12.0         
+    ##  [4] rjson_0.2.23          xfun_0.63             bslib_0.12.0         
     ##  [7] htmlwidgets_1.6.4     GlobalOptions_0.1.4   ggrepel_0.9.8        
     ## [10] vctrs_0.7.3           tools_4.6.2           generics_0.1.4       
     ## [13] stats4_4.6.2          parallel_4.6.2        tibble_3.3.1         
     ## [16] cluster_2.1.8.3       pkgconfig_2.0.3       RColorBrewer_1.1-3   
-    ## [19] S4Vectors_0.50.3      S7_1.0.0              desc_1.4.3           
+    ## [19] S4Vectors_0.50.3      S7_1.0.1              desc_1.4.3           
     ## [22] lifecycle_1.0.5       compiler_4.6.2        farver_2.1.2         
-    ## [25] stringr_1.6.0         textshaping_1.0.5     progress_1.2.3       
+    ## [25] stringr_1.6.0         textshaping_1.1.0     progress_1.2.3       
     ## [28] statmod_1.5.2         codetools_0.2-20      ComplexHeatmap_2.28.0
-    ## [31] clue_0.3-68           htmltools_0.5.9       sass_0.4.10          
+    ## [31] clue_0.3-68           htmltools_0.5.9       sass_0.5.0           
     ## [34] yaml_2.3.12           pillar_1.11.1         pkgdown_2.2.1        
     ## [37] crayon_1.5.3          jquerylib_0.1.4       tidyr_1.3.2          
     ## [40] MASS_7.3-66           cachem_1.1.0          limma_3.68.5         
@@ -242,4 +235,4 @@ sessionInfo()
     ## [70] IRanges_2.46.0        doParallel_1.0.17     rlang_1.3.0          
     ## [73] Rcpp_1.1.2            glue_1.8.1            BiocManager_1.30.27  
     ## [76] BiocGenerics_0.58.1   jsonlite_2.0.0        R6_2.6.1             
-    ## [79] systemfonts_1.3.3     fs_2.1.0
+    ## [79] systemfonts_1.3.5     fs_2.1.0

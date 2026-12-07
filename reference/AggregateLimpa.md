@@ -1,4 +1,4 @@
-# AggregateLimpa
+# Aggregate or impute intensities with limpa's DPC quantification
 
 Aggregates peptide/precursor intensities to protein level using limpa's
 probabilistic DPC-based quantification
@@ -9,14 +9,23 @@ using
 
 The output LFQData contains three value columns:
 
-- intensity (`"limpa"`) — protein-level log-expression (complete, no
+- intensity (`"limpa"`) - protein-level log-expression (complete, no
   NAs)
 
-- standard error (in `config$opt_se`) — per-protein, per-sample
+- standard error (in `config$opt_se`) - per-protein, per-sample
   posterior SEs
 
-- observation count (in `config$nr_children`) — number of observed
+- observation count (in `config$nr_children`) - number of observed
   precursors
+
+limpa's iterative steps run with limpa's defaults:
+[`limpa::dpc()`](https://rdrr.io/pkg/limpa/man/dpc.html) estimates the
+detection probability curve in 2 iterations on a subset of 2000 rows,
+and [`limpa::dpcQuant()`](https://rdrr.io/pkg/limpa/man/dpcQuant.html)
+optimises each protein with its own settings. Only the slope bound
+`dpc_slope` is exposed. limpa returns no convergence status for these
+fits, so a changed setting could not be checked; the fit status of limpa
+analyses reports `not_converged` as NA.
 
 ## Value
 
@@ -25,16 +34,19 @@ An R6 class generator.
 ## See also
 
 Other LFQData:
+[`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md),
 [`AggregateMedpolish`](https://fgcz.github.io/prolfqua/reference/AggregateMedpolish.md),
-[`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md),
 [`AggregateTopN`](https://fgcz.github.io/prolfqua/reference/AggregateTopN.md),
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md),
 [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md),
 [`LFQDataPlotter`](https://fgcz.github.io/prolfqua/reference/LFQDataPlotter.md),
 [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md),
 [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md),
-[`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md),
-[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+[`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md),
+[`plot.LFQData()`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md),
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md),
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
 
 ## Super class
 
@@ -201,63 +213,63 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- prolfqua::sim_lfq_data_peptide_config()
+istar <- prolfqua::sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 lfqdata <- LFQData$new(istar$data, istar$config)
-lfqdata <- lfqdata$get_Transformer()$log2()$lfq
-#> Column added : log2_abundance
 
-agg <- AggregateLimpa$new(lfqdata, "protein")
+agg <- lfqdata$get_aggregator("limpa", prefix = "protein")
 agg$aggregate()
 agg$lfq_agg$data_wide()
 #> $data
-#> # A tibble: 10 × 14
-#>    protein_Id  isotopeLabel  A_V1  A_V2  A_V3  A_V4  B_V1  B_V2  B_V3  B_V4
-#>    <chr>       <chr>        <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>
-#>  1 0EfVhX~0087 light         4.37  4.28  4.26  4.31  4.74  4.68  4.72  4.78
-#>  2 7cbcrd~5725 light         4.90  4.90  4.86  4.77  3.55  4.43  4.38  4.39
-#>  3 9VUkAq~4703 light         4.10  4.12  4.25  4.24  4.05  3.53  4.13  4.14
-#>  4 BEJI92~5282 light         4.31  4.37  4.30  4.30  4.54  4.47  4.47  4.40
-#>  5 CGzoYe~2147 light         4.60  4.60  4.65  4.58  3.66  4.96  4.95  4.95
-#>  6 DoWup2~5896 light         4.59  4.60  4.54  4.54  4.21  4.22  4.21  4.16
-#>  7 Fl4JiV~8625 light         4.32  4.37  4.29  4.27  4.54  4.56  4.60  4.51
-#>  8 HvIpHG~9079 light         4.09  4.29  4.04  4.24  4.74  4.78  4.77  4.74
-#>  9 JcKVfU~9653 light         4.97  5.00  5.01  5.02  5.22  5.23  5.22  5.27
-#> 10 SGIVBl~5782 light         4.60  4.61  4.73  4.70  4.73  4.67  4.71  4.74
-#> # ℹ 4 more variables: Ctrl_V1 <dbl>, Ctrl_V2 <dbl>, Ctrl_V3 <dbl>,
-#> #   Ctrl_V4 <dbl>
+#> # A tibble: 10 × 13
+#>    protein_Id   A_V1  A_V2  A_V3  A_V4  B_V1  B_V2  B_V3  B_V4 Ctrl_V1 Ctrl_V2
+#>    <chr>       <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>   <dbl>   <dbl>
+#>  1 0EfVhX~0087  18.1 -3.42 17.8  -6.08  23.4  22.5  23.1  25.7   17.4     20.5
+#>  2 7cbcrd~5725  29.1 29.1  28.3  26.6   13.0  20.9  20.3  20.4   18.4     15.0
+#>  3 9VUkAq~4703  16.8 16.9  18.5  18.3   16.1  12.8  17.0  17.2   24.8     27.3
+#>  4 BEJI92~5282  17.6 18.4   1.94  1.94  20.5  19.5  19.5  18.7    1.79    20.2
+#>  5 CGzoYe~2147  23.3 23.4  24.1  23.1   13.8  30.0  29.8  29.8   27.3     30.5
+#>  6 DoWup2~5896  23.4 23.5  22.5  22.6   18.0  18.1  18.0  17.3   18.7     18.8
+#>  7 Fl4JiV~8625  19.3 19.8  18.8  -1.28  22.1  22.6  23.3  22.7   20.0     18.3
+#>  8 HvIpHG~9079  15.8 18.1  16.3  17.6   24.2  24.7  24.5  24.2   22.2     22.1
+#>  9 JcKVfU~9653  32.1 32.6  32.6  33.0   37.9  38.0  37.7  39.1   35.4     34.5
+#> 10 SGIVBl~5782  24.7 24.1  26.2  25.6   25.8  25.1  25.5  25.9   25.2     24.1
+#> # ℹ 2 more variables: Ctrl_V3 <dbl>, Ctrl_V4 <dbl>
 #> 
 #> $annotation
-#> # A tibble: 12 × 4
-#>    sampleName sample  group_ isotopeLabel
-#>    <chr>      <chr>   <chr>  <chr>       
-#>  1 A_V1       A_V1    A      light       
-#>  2 A_V2       A_V2    A      light       
-#>  3 A_V3       A_V3    A      light       
-#>  4 A_V4       A_V4    A      light       
-#>  5 B_V1       B_V1    B      light       
-#>  6 B_V2       B_V2    B      light       
-#>  7 B_V3       B_V3    B      light       
-#>  8 B_V4       B_V4    B      light       
-#>  9 Ctrl_V1    Ctrl_V1 Ctrl   light       
-#> 10 Ctrl_V2    Ctrl_V2 Ctrl   light       
-#> 11 Ctrl_V3    Ctrl_V3 Ctrl   light       
-#> 12 Ctrl_V4    Ctrl_V4 Ctrl   light       
+#> # A tibble: 12 × 3
+#>    sampleName sample  group_
+#>    <chr>      <chr>   <chr> 
+#>  1 A_V1       A_V1    A     
+#>  2 A_V2       A_V2    A     
+#>  3 A_V3       A_V3    A     
+#>  4 A_V4       A_V4    A     
+#>  5 B_V1       B_V1    B     
+#>  6 B_V2       B_V2    B     
+#>  7 B_V3       B_V3    B     
+#>  8 B_V4       B_V4    B     
+#>  9 Ctrl_V1    Ctrl_V1 Ctrl  
+#> 10 Ctrl_V2    Ctrl_V2 Ctrl  
+#> 11 Ctrl_V3    Ctrl_V3 Ctrl  
+#> 12 Ctrl_V4    Ctrl_V4 Ctrl  
 #> 
 #> $rowdata
-#> # A tibble: 10 × 2
-#>    protein_Id  isotopeLabel
-#>    <chr>       <chr>       
-#>  1 0EfVhX~0087 light       
-#>  2 7cbcrd~5725 light       
-#>  3 9VUkAq~4703 light       
-#>  4 BEJI92~5282 light       
-#>  5 CGzoYe~2147 light       
-#>  6 DoWup2~5896 light       
-#>  7 Fl4JiV~8625 light       
-#>  8 HvIpHG~9079 light       
-#>  9 JcKVfU~9653 light       
-#> 10 SGIVBl~5782 light       
+#> # A tibble: 10 × 1
+#>    protein_Id 
+#>    <chr>      
+#>  1 0EfVhX~0087
+#>  2 7cbcrd~5725
+#>  3 9VUkAq~4703
+#>  4 BEJI92~5282
+#>  5 CGzoYe~2147
+#>  6 DoWup2~5896
+#>  7 Fl4JiV~8625
+#>  8 HvIpHG~9079
+#>  9 JcKVfU~9653
+#> 10 SGIVBl~5782
 #> 
 #> $config
 #> <AnalysisConfiguration>
@@ -279,7 +291,6 @@ agg$lfq_agg$data_wide()
 #>     ident_q_value: qValue
 #>     ident_score: 
 #>     is_response_transformed: TRUE
-#>     isotope_label: isotopeLabel
 #>     min_peptides_protein: 2
 #>     norm_value: NULL
 #>     nr_children: nr_children_protein_Id

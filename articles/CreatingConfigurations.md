@@ -1,18 +1,42 @@
 # Importing your data: AnalysisConfiguration
 
-## Creating a configuration for a file in wide data format
+prolfqua works on one table in long format, one row per feature
+(protein, peptide or precursor) and sample, together with an
+`AnalysisConfiguration` that says which column holds what. This vignette
+builds both from a table you already have.
 
-Frequently, the data are available in tables, where the rows represent
-proteins, and the columns do represent samples. The example shows such a
-table. The first column contains, the protein id, while the other
-columns store the intensities for sample A, B, C.
+## Output of quantification software
+
+For the output of common quantification software, the
+[prolfquapp](https://github.com/prolfqua/prolfquapp) package has readers
+that return a ready `LFQData` object together with the protein
+annotation:
+
+- DIA-NN: `prolfquapp::preprocess_DIANN()`
+- MaxQuant: `prolfquapp::preprocess_MQ_peptide()`
+- Spectronaut: `prolfquapp::preprocess_BGS()`
+- FragPipe: `prolfquapp::preprocess_FP_PSM()`
+- MSstats-formatted tables: `prolfquapp::preprocess_MSstats()`
+
+They need the FASTA file used for the search. prolfquapp is installed
+from GitHub; see its README. The rest of this vignette shows how to
+build an `LFQData` object from any other table.
+
+## A table in wide format
+
+Frequently, the data are available in tables where the rows are proteins
+and the columns are samples. In the example, the first column holds the
+protein identifier and the other columns the intensities of samples A to
+D.
 
 ``` r
-df <- data.frame(protein_Id = c("tr|A|HUMAN","tr|B|HUMAN","tr|C|HUMAN","tr|D|HUMAN"),
-                 Intensity_A = c(100,10000,10,NA),
-                 Intensity_B = c(NA, 9000, 20, 100),
-                 Intensity_C = c(200,8000,NA,150),
-                 Intensity_D = c(130,11000, 50, 50))
+df <- data.frame(
+  protein_Id = c("tr|A|HUMAN", "tr|B|HUMAN", "tr|C|HUMAN", "tr|D|HUMAN"),
+  Intensity_A = c(100, 10000, 10, NA),
+  Intensity_B = c(NA, 9000, 20, 100),
+  Intensity_C = c(200, 8000, NA, 150),
+  Intensity_D = c(130, 11000, 50, 50)
+)
 df
 ```
 
@@ -22,10 +46,10 @@ df
     ## 3 tr|C|HUMAN          10          20          NA          50
     ## 4 tr|D|HUMAN          NA         100         150          50
 
-This table can be converted into a table in the long format using:
+This table can be converted into a table in long format:
 
 ``` r
-table_long <- tidyr::pivot_longer(df, starts_with("Intensity_"),names_to = "Sample", values_to = "Intensity")
+table_long <- tidyr::pivot_longer(df, dplyr::starts_with("Intensity_"), names_to = "Sample", values_to = "Intensity")
 table_long
 ```
 
@@ -49,26 +73,33 @@ table_long
     ## 15 tr|D|HUMAN Intensity_C       150
     ## 16 tr|D|HUMAN Intensity_D        50
 
-In addition you will need a table with the Sample annotations. In this
-example with have two groups A, B.
+In addition you need a table with the sample annotation. In this example
+there are three groups, A, B and C.
 
 ``` r
-annot <- data.frame(Sample = c("Intensity_A", "Intensity_B", "Intensity_C", "Intensity_D"), Group = c("A","A","B","C"))
+annot <- data.frame(
+  Sample = c("Intensity_A", "Intensity_B", "Intensity_C", "Intensity_D"),
+  Group = c("A", "A", "B", "C")
+)
 ```
 
-Now you can annotate the samples in the table with the Intensities.
+Join the annotation to the intensities. Protein-level data should also
+say from how many peptides each protein intensity was computed in each
+sample; some methods use this count as a weight. It is unknown here, so
+it is set to 1.
 
 ``` r
-table_long <- dplyr::inner_join(annot, table_long)
+table_long <- dplyr::inner_join(annot, table_long, by = "Sample")
+table_long$nr_children <- 1L
 ```
 
-We create a `AnalysisConfiguration` and start annotating the data frame,
-that is specifying which column contains which type of information.
+Create an `AnalysisConfiguration` and name the columns: which one
+identifies the sample and which one holds the intensities.
 
 ``` r
 config <- prolfqua::AnalysisConfiguration$new()
-config$file_name = "Sample"
-config$work_intensity = "Intensity"
+config$file_name <- "Sample"
+config$work_intensity <- "Intensity"
 ```
 
 The columns identifying the measured features, which are proteins,
@@ -77,13 +108,17 @@ The values of the list are the column names, while the names are
 arbitrary as long as they are valid R column names. Here we use the same
 names as the column names.
 
-The list `factors`, is used to point to the columns containing the
-factors of your analysis (Group).
+The list `factors` points to the columns with the explanatory variables
+of the analysis (Group).
 
 ``` r
-config$hierarchy[["protein_Id"]]    <-  "protein_Id"
+config$hierarchy[["protein_Id"]] <- "protein_Id"
 config$factors[["Group"]] <- "Group"
 ```
+
+[`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md)
+checks the table against the configuration and completes it, and
+`LFQData$new()` creates the data object.
 
 ``` r
 analysis_data <- prolfqua::setup_analysis(table_long, config)
@@ -91,131 +126,145 @@ lfqdata <- prolfqua::LFQData$new(analysis_data, config)
 ```
 
 ``` r
-lfqdata$hierarchy_counts()
+lfqdata$get_summariser()$hierarchy_counts()
 ```
 
-    ## # A tibble: 1 × 2
-    ##   isotopeLabel protein_Id
-    ##   <chr>             <int>
-    ## 1 light                 4
+    ## # A tibble: 1 × 1
+    ##   protein_Id
+    ##        <int>
+    ## 1          4
 
 ``` r
-smrz <- lfqdata$get_Summariser()
+smrz <- lfqdata$get_summariser()
 smrz$plot_hierarchy_counts_sample()
 ```
 
 ![](CreatingConfigurations_files/figure-html/basicPlotting-1.png)
 
-## Creating a configuration for a file in long data format.
+## A matrix with row and sample annotation
 
-Given for example a Peptide Quantification Report generated by
-Spectronaut (a table in long format), we demonstrate how to create a
-configuration that is required to use it with prolfqua. To do this, an
-`AnalysisConfiguration` has to be configured and some fields (fileName,
-hierarchy, factors, workingIntensity) need to defined. The configuration
-object describes the columns in the long table so that prolfqua
-functions know which columns to use.
+When the intensities are already a matrix, with features in rows and
+samples in columns, plus a table describing the rows and one describing
+the samples,
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+builds the `LFQData` object directly. It is the inverse of
+`LFQData$data_wide(as.matrix = TRUE)`; row `i` of the matrix belongs to
+row `i` of the row table.
 
 ``` r
-dataLongFormat <- prolfqua::sim_lfq_data(Nprot = 20, PEPTIDE = TRUE)
+intensities <- as.matrix(df[, -1])
+rowdata <- data.frame(protein_Id = df$protein_Id)
+samples <- data.frame(
+  sampleName = annot$Sample,
+  Sample = annot$Sample,
+  Group = annot$Group
+)
+children <- matrix(1L, nrow = nrow(intensities), ncol = ncol(intensities), dimnames = dimnames(intensities))
+from_wide <- prolfqua::lfqdata_from_wide(
+  list(Intensity = intensities, nr_children = children),
+  rowdata,
+  samples,
+  config
+)
+from_wide$get_summariser()$hierarchy_counts()
+```
+
+    ## # A tibble: 1 × 1
+    ##   protein_Id
+    ##        <int>
+    ## 1          4
+
+## A table in long format
+
+Long tables, such as the reports of Spectronaut, Skyline or DIA-NN, need
+only a configuration. Here a simulated peptide table stands in for such
+a report:
+
+``` r
+dataLongFormat <- prolfqua::sim_lfq_data(level = "peptide", n_proteins = 20, with_missing = FALSE)$data
+dataLongFormat <- dataLongFormat[, c("sample", "group_", "protein_Id", "peptide_Id", "abundance")]
 head(dataLongFormat)
 ```
 
-    ## # A tibble: 6 × 12
-    ##   proteinID idtype2 average_prot_abundance    sd peptideID sample  group  mean
-    ##   <chr>     <chr>                    <dbl> <dbl> <chr>     <chr>   <chr> <dbl>
-    ## 1 5pb90S    1460                      20.5     1 mpxNAbn2  Ctrl_V1 Ctrl      0
-    ## 2 5pb90S    1460                      20.5     1 mpxNAbn2  Ctrl_V2 Ctrl      0
-    ## 3 5pb90S    1460                      20.5     1 mpxNAbn2  Ctrl_V3 Ctrl      0
-    ## 4 5pb90S    1460                      20.5     1 mpxNAbn2  Ctrl_V4 Ctrl      0
-    ## 5 5pb90S    1460                      22.5     1 mpxNAbn2  A_V1    A        -2
-    ## 6 5pb90S    1460                      22.5     1 mpxNAbn2  A_V2    A        -2
-    ## # ℹ 4 more variables: N <dbl>, avg_peptide_abd <dbl>, Replicate <chr>,
-    ## #   abundance <dbl>
+    ## # A tibble: 6 × 5
+    ##   sample group_ protein_Id  peptide_Id abundance
+    ##   <chr>  <chr>  <chr>       <chr>          <dbl>
+    ## 1 A_V1   A      0EfVhX~5954 jsxCTNN1        30.0
+    ## 2 A_V1   A      0m5WN4~1448 UwJbtbRY        17.0
+    ## 3 A_V1   A      0m5WN4~1448 wpHqGLYB        18.8
+    ## 4 A_V1   A      7cbcrd~8305 O9LMQBev        29.0
+    ## 5 A_V1   A      9VUkAq~4562 6mb5eKpF        12.9
+    ## 6 A_V1   A      9VUkAq~4562 AYQOqCVO        15.9
 
-We create a Table annotation object and start annotating the data we
-read. Since in this example we eventually want to do more filtering on
-data quality we will also define the ident_qValue in this
-`AnalysisConfiguration`.
+The sample is in the column `sample` and the intensity in `abundance`.
+Each row is one peptide, so it counts as one child of its protein:
 
 ``` r
+dataLongFormat$nr_children <- 1L
 config <- prolfqua::AnalysisConfiguration$new()
-config$file_name = "sample"
-config$work_intensity = "abundance"
+config$file_name <- "sample"
+config$work_intensity <- "abundance"
 ```
 
-The columns identifying the measured features, which are proteins,
-peptides or precursors, are described using the named list `hierarchy`.
-The values of the list are the column names, while the names are
-arbitrary as long as they are valid R column names. Here we use the same
-names as the column names.
-
-The list factors, is used to point to the columns containing the factors
-of your analysis (group). Here, we rename the column “R.Condition” to
-“Marker”. In figures and legends generated by prolfqua the name “Marker”
-will then be used and not “R.Condition”. The data.frame can also contain
-more than one factor.
+The hierarchy has two levels here, protein and peptide. The names of
+`factors` are the names used in model formulas, figures and legends;
+they can differ from the column names, for example
+`config$factors[["Condition"]] <- "R.Condition"` for a Spectronaut
+report. A table can hold several factors.
 
 ``` r
-config$hierarchy[["proteinID"]]    <-  "proteinID"
-config$hierarchy[["peptideID"]]    <-  "peptideID"
-config$factors[["group"]] <- "group"
+config$hierarchy[["protein_Id"]] <- "protein_Id"
+config$hierarchy[["peptide_Id"]] <- "peptide_Id"
+config$factors[["group"]] <- "group_"
 ```
 
-Lastly, the function `setup_analysis`, creates from data frame in long
-format a data.frame compatible with your configuration. We can now run
-most of the function in the package using the data and configuration.
+[`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md)
+creates from the long table a table that matches the configuration, and
+`LFQData$new()` the data object, which is the start of every further
+analysis.
 
 ``` r
 analysis_data <- prolfqua::setup_analysis(dataLongFormat, config)
-
-lfq_tmp <- prolfqua::LFQData$new(analysis_data, config)
-lfq_tmp$summarize_hierarchy()
+lfqdata <- prolfqua::LFQData$new(analysis_data, config)
+lfqdata$get_summariser()$summarize_hierarchy()
 ```
 
     ## # A tibble: 20 × 3
-    ##    proteinID isotopeLabel_n peptideID_n
-    ##    <chr>              <int>       <int>
-    ##  1 1DIdTQ                 1           6
-    ##  2 1SO1NY                 1           2
-    ##  3 2JOCP3                 1           6
-    ##  4 5pb90S                 1           2
-    ##  5 OyHgjC                 1           2
-    ##  6 PDPfVe                 1           2
-    ##  7 TvODf3                 1           2
-    ##  8 UHjlsA                 1           2
-    ##  9 UmCi4L                 1           1
-    ## 10 Vphs0t                 1           6
-    ## 11 Xp1Tno                 1           1
-    ## 12 de5llz                 1           2
-    ## 13 hwBDgU                 1           2
-    ## 14 pGZKaB                 1           1
-    ## 15 rNWbGH                 1           1
-    ## 16 wXXHRN                 1           6
-    ## 17 yOSJAW                 1           6
-    ## 18 yj3Whg                 1          10
-    ## 19 z9WqiE                 1           2
-    ## 20 zVMmad                 1           2
+    ##    protein_Id  peptide_Id_n nr_child_exp
+    ##    <chr>              <int>        <dbl>
+    ##  1 0EfVhX~5954            1            1
+    ##  2 0m5WN4~1448            2            2
+    ##  3 7cbcrd~8305            1            1
+    ##  4 9VUkAq~4562           16           16
+    ##  5 At886V~3296            5            5
+    ##  6 BEJI92~9143            4            4
+    ##  7 CGzoYe~2857            1            1
+    ##  8 CtOJ9t~2837            5            5
+    ##  9 DoWup2~2934            7            7
+    ## 10 DuwH7n~3402            3            3
+    ## 11 Fl4JiV~7526            1            1
+    ## 12 HC8K98~4958            2            2
+    ## 13 HvIpHG~4015            2            2
+    ## 14 I1Jk2Z~0821           10           10
+    ## 15 JV3Z7t~2956            1            1
+    ## 16 JcKVfU~0815            1            1
+    ## 17 JfvT8X~2727           11           11
+    ## 18 R2i6w7~0288            2            2
+    ## 19 SGIVBl~9558            2            2
+    ## 20 r2J0Eh~2687            1            1
 
-Now the analysis_data object is ready to generate the `LFQData` class
-instance. This object is the start for further analysis.
-
-``` r
-lfqdata <- prolfqua::LFQData$new(analysis_data, config)
-```
-
-With this, it is possible for example to use the `get_Summariser`
-function to visualize and summarise the data efficiently.
+With this, it is possible for example to use the `get_summariser`
+function to visualize and summarise the data.
 
 ``` r
-smrz <- lfqdata$get_Summariser()
+smrz <- lfqdata$get_summariser()
 smrz$plot_hierarchy_counts_sample()
 ```
 
-![Shown are how many precursors or proteins are found in each
+![Number of peptides found in each
 sample](CreatingConfigurations_files/figure-html/doBarPlotPerSample-1.png)
 
-Shown are how many precursors or proteins are found in each sample
+Number of peptides found in each sample
 
 The `prolfqua` package is described in (Wolski et al. 2023).
 
@@ -249,26 +298,26 @@ sessionInfo()
     ## [1] BiocStyle_2.40.0
     ## 
     ## loaded via a namespace (and not attached):
-    ##  [1] sass_0.4.10         utf8_1.2.6          generics_0.1.4     
+    ##  [1] sass_0.5.0          utf8_1.2.6          generics_0.1.4     
     ##  [4] tidyr_1.3.2         stringi_1.8.9       digest_0.6.39      
     ##  [7] magrittr_2.0.5      evaluate_1.0.5      grid_4.6.2         
     ## [10] RColorBrewer_1.1-3  bookdown_0.48       fastmap_1.2.0      
     ## [13] jsonlite_2.0.0      ggrepel_0.9.8       limma_3.68.5       
-    ## [16] prolfqua_0.99.14    BiocManager_1.30.27 purrr_1.2.2        
-    ## [19] scales_1.4.0        textshaping_1.0.5   jquerylib_0.1.4    
+    ## [16] prolfqua_1.1.2      BiocManager_1.30.27 purrr_1.2.2        
+    ## [19] scales_1.4.0        textshaping_1.1.0   jquerylib_0.1.4    
     ## [22] cli_3.6.6           rlang_1.3.0         withr_3.0.3        
     ## [25] cachem_1.1.0        yaml_2.3.12         otel_0.3.0         
-    ## [28] tools_4.6.2         dplyr_1.2.1         ggplot2_4.0.4      
+    ## [28] tools_4.6.2         dplyr_1.2.1         ggplot2_4.0.5      
     ## [31] vctrs_0.7.3         R6_2.6.1            lifecycle_1.0.5    
     ## [34] stringr_1.6.0       fs_2.1.0            htmlwidgets_1.6.4  
     ## [37] MASS_7.3-66         ragg_1.5.2          pkgconfig_2.0.3    
     ## [40] desc_1.4.3          pkgdown_2.2.1       pillar_1.11.1      
     ## [43] bslib_0.12.0        gtable_0.3.6        glue_1.8.1         
-    ## [46] Rcpp_1.1.2          statmod_1.5.2       systemfonts_1.3.3  
-    ## [49] xfun_0.62           tibble_3.3.1        tidyselect_1.2.1   
+    ## [46] Rcpp_1.1.2          statmod_1.5.2       systemfonts_1.3.5  
+    ## [49] xfun_0.63           tibble_3.3.1        tidyselect_1.2.1   
     ## [52] knitr_1.52          farver_2.1.2        htmltools_0.5.9    
     ## [55] rmarkdown_2.32      labeling_0.4.3      compiler_4.6.2     
-    ## [58] S7_1.0.0
+    ## [58] S7_1.0.1
 
 ## References
 

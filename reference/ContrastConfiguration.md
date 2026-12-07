@@ -14,10 +14,7 @@ hard-coding them. This lets backends with different column conventions
 path as LM-style backends without renaming columns.
 
 Defaults match the standard prolfqua contrast schema produced by
-[`Contrasts`](https://fgcz.github.io/prolfqua/reference/Contrasts.md),
-[`ContrastsLimma`](https://fgcz.github.io/prolfqua/reference/ContrastsLimma.md),
-[`ContrastsModerated`](https://fgcz.github.io/prolfqua/reference/ContrastsModerated.md)
-etc.
+`Contrasts`, `ContrastsLimma`, `ContrastsModerated` etc.
 
 ## Value
 
@@ -28,22 +25,15 @@ An R6 class generator.
 Other configuration:
 [`AnalysisConfiguration`](https://fgcz.github.io/prolfqua/reference/AnalysisConfiguration.md),
 [`INTERNAL_FUNCTIONS_BY_FAMILY`](https://fgcz.github.io/prolfqua/reference/INTERNAL_FUNCTIONS_BY_FAMILY.md),
-[`R6_extract_values()`](https://fgcz.github.io/prolfqua/reference/R6_extract_values.md),
-[`complete_cases()`](https://fgcz.github.io/prolfqua/reference/complete_cases.md),
-[`list_to_ContrastConfiguration()`](https://fgcz.github.io/prolfqua/reference/list_to_ContrastConfiguration.md),
-[`make_interaction_column()`](https://fgcz.github.io/prolfqua/reference/make_interaction_column.md),
-[`make_reduced_hierarchy_config()`](https://fgcz.github.io/prolfqua/reference/make_reduced_hierarchy_config.md),
-[`sample_subset()`](https://fgcz.github.io/prolfqua/reference/sample_subset.md),
-[`separate_hierarchy()`](https://fgcz.github.io/prolfqua/reference/separate_hierarchy.md),
-[`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md),
-[`table_factors()`](https://fgcz.github.io/prolfqua/reference/table_factors.md),
-[`table_factors_size()`](https://fgcz.github.io/prolfqua/reference/table_factors_size.md)
+[`list_to_contrast_configuration()`](https://fgcz.github.io/prolfqua/reference/list_to_contrast_configuration.md),
+[`r6_extract_values()`](https://fgcz.github.io/prolfqua/reference/r6_extract_values.md),
+[`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md)
 
 ## Public fields
 
-- `subject_id`:
+- `feature_id`:
 
-  columns identifying the contrast subject (e.g. protein id)
+  columns identifying the contrast feature (e.g. protein id)
 
 - `model_name_col`:
 
@@ -55,8 +45,8 @@ Other configuration:
 
 - `effect_col`:
 
-  column with the (signed) effect size; for LM this is `diff`, for SAINT
-  `log2_EFCs`
+  column with the (signed) effect size; for LM this is `estimate`, for
+  SAINT `log2_EFCs`
 
 - `score_col`:
 
@@ -114,24 +104,25 @@ of the same name.
 #### Usage
 
     ContrastConfiguration$new(
-      subject_id = character(),
-      model_name_col = "modelName",
+      feature_id = character(),
+      model_name_col = "model_name",
       contrast_col = "contrast",
-      effect_col = "diff",
+      effect_col = "estimate",
       score_col = "statistic",
       pvalue_col = "p.value",
       fdr_col = "FDR",
-      avg_abundance_col = "avgAbd",
+      avg_abundance_col = "avg_abundance",
       supports_dea_qc = TRUE,
       needs_saint_annotation = FALSE,
-      significance_directional = FALSE
+      significance_directional = FALSE,
+      subject_id
     )
 
 #### Arguments
 
-- `subject_id`:
+- `feature_id`:
 
-  columns identifying the contrast subject
+  columns identifying the contrast feature
 
 - `model_name_col`:
 
@@ -174,6 +165,10 @@ of the same name.
 
   one-sided filter on effect column
 
+- `subject_id`:
+
+  deprecated, use `feature_id`
+
 ------------------------------------------------------------------------
 
 ### `ContrastConfiguration$has_pvalue()`
@@ -203,9 +198,9 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-cfg <- ContrastConfiguration$new(subject_id = "protein_Id")
+cfg <- ContrastConfiguration$new(feature_id = "protein_Id")
 cfg$effect_col
-#> [1] "diff"
+#> [1] "estimate"
 cfg$fdr_col
 #> [1] "FDR"
 cfg$has_pvalue()
@@ -215,7 +210,7 @@ cfg$supports_dea_qc
 
 # SAINT-flavoured config
 saint <- ContrastConfiguration$new(
-  subject_id = "protein_Id",
+  feature_id = "protein_Id",
   contrast_col = "Bait",
   effect_col = "log2_EFCs",
   score_col = "SaintScore",

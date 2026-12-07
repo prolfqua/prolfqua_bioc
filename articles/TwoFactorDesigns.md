@@ -20,11 +20,12 @@ one-factor introduction.
 ## Simulate two-factor data and encode subgroups
 
 ``` r
-dd <- sim_lfq_data_2factor_config(
-  Nprot = 80,
+dd <- sim_lfq_data(
+  level = "peptide",
+  design = "two_factor",
+  n_proteins = 80,
   with_missing = TRUE,
   weight_missing = 1,
-  PEPTIDE = TRUE,
   seed = 7
 )
 
@@ -40,9 +41,8 @@ cfg_subgroup$factors <- c(Subgroup = "Subgroup")
 cfg_subgroup$factor_depth <- 1
 
 lfq_peptide_2f <- LFQData$new(data_subgroup, cfg_subgroup)
-lfq_peptide_2f <- lfq_peptide_2f$get_Transformer()$log2()$lfq
 
-lfq_protein_2f <- lfq_peptide_2f$get_Aggregator()$aggregate()
+lfq_protein_2f <- lfq_peptide_2f$get_aggregator()$aggregate()
 
 lfq_peptide_2f$hierarchy_keys()
 ```
@@ -141,22 +141,31 @@ results_protein_2f <- bind_rows(
   fa_firth_protein_2f$get_contrasts()
 ) |>
   dplyr::select(dplyr::any_of(c(
-    "modelName", "estimate_type", "protein_Id", "contrast", "avgAbd", "diff", "FDR",
+    "model_name", "estimate_type", "protein_Id", "contrast", "avg_abundance", "estimate", "FDR",
     "statistic", "std.error", "df", "p.value", "conf.low", "conf.high",
     "sigma"
   ))) |>
   dplyr::left_join(lm_missing_ids_2f, by = c("protein_Id", "contrast")) |>
   dplyr::mutate(
     rescued = dplyr::coalesce(rescued, FALSE),
-    significant = FDR < 0.1 & abs(diff) > 0.5
+    significant = FDR < 0.1 & abs(estimate) > 0.5
   )
+```
 
+    ## Warning: moderated_p_deqms_long: condition messages in 3/3 groups.
+    ## contrast=T_C_gv_WT (pseudoinverse used at 1; neighborhood radius 1; reciprocal
+    ## condition number 4.7214e-17); contrast=T_C_gv_KO (pseudoinverse used at 1;
+    ## neighborhood radius 1; reciprocal condition number 2.9356e-17);
+    ## contrast=WT_KO_comp (pseudoinverse used at 1; neighborhood radius 1; reciprocal
+    ## condition number 6.0112e-17)
+
+``` r
 results_protein_2f |>
-  dplyr::count(modelName, name = "n_results")
+  dplyr::count(model_name, name = "n_results")
 ```
 
     ## # A tibble: 6 × 2
-    ##   modelName    n_results
+    ##   model_name   n_results
     ##   <chr>            <int>
     ## 1 deqms              232
     ## 2 firth              240
@@ -165,18 +174,18 @@ results_protein_2f |>
     ## 5 lm                 232
     ## 6 lm_impute          240
 
-The `modelName` column is the facade key. For facades that combine
+The `model_name` column is the facade key. For facades that combine
 several underlying result types, such as `lm_impute`, the
 `estimate_type` column tells you how each row was produced (`observed`
 or `lod_imputed`).
 
 ``` r
 results_protein_2f |>
-  dplyr::count(modelName, contrast, estimate_type, name = "n_results")
+  dplyr::count(model_name, contrast, estimate_type, name = "n_results")
 ```
 
     ## # A tibble: 24 × 4
-    ##    modelName    contrast   estimate_type n_results
+    ##    model_name   contrast   estimate_type n_results
     ##    <chr>        <chr>      <chr>             <int>
     ##  1 deqms        T_C_gv_KO  observed             79
     ##  2 deqms        T_C_gv_WT  observed             77
@@ -197,15 +206,15 @@ results_protein_2f |>
 ``` r
 standard_facades_2f <- c("lm", "limma", "deqms")
 results_standard_2f <- results_protein_2f |>
-  dplyr::filter(modelName %in% standard_facades_2f)
+  dplyr::filter(model_name %in% standard_facades_2f)
 
-ggplot(results_standard_2f, aes(x = diff, y = -log10(p.value), color = significant)) +
+ggplot(results_standard_2f, aes(x = estimate, y = -log10(p.value), color = significant)) +
   geom_point(alpha = 0.6, size = 1.5) +
-  facet_grid(contrast ~ modelName, scales = "free_y") +
+  facet_grid(contrast ~ model_name, scales = "free_y") +
   geom_vline(xintercept = c(-0.5, 0.5), linetype = "dashed", color = "grey60") +
   geom_hline(yintercept = -log10(0.1), linetype = "dashed", color = "grey60") +
   scale_color_manual(values = c(`TRUE` = "firebrick", `FALSE` = "grey70")) +
-  labs(x = "log2 fold change", y = "-log10(p.value)", color = "FDR < 0.1\nand |diff| > 0.5") +
+  labs(x = "log2 fold change", y = "-log10(p.value)", color = "FDR < 0.1\nand |estimate| > 0.5") +
   theme_minimal(base_size = 12)
 ```
 
@@ -224,19 +233,19 @@ facade which models missingness directly.
 ``` r
 impute_facades_2f <- c("lm_impute", "limma_impute", "firth")
 results_impute_2f <- results_protein_2f |>
-  dplyr::filter(modelName %in% impute_facades_2f) |>
-  dplyr::mutate(modelName = factor(modelName, levels = impute_facades_2f))
+  dplyr::filter(model_name %in% impute_facades_2f) |>
+  dplyr::mutate(model_name = factor(model_name, levels = impute_facades_2f))
 
-ggplot(results_impute_2f, aes(x = diff, y = -log10(p.value))) +
+ggplot(results_impute_2f, aes(x = estimate, y = -log10(p.value))) +
   geom_point(data = dplyr::filter(results_impute_2f, !rescued),
              aes(color = significant), alpha = 0.5, size = 1.2) +
   geom_point(data = dplyr::filter(results_impute_2f, rescued),
              color = "red", shape = 18, size = 5, alpha = 1) +
-  facet_grid(contrast ~ modelName, scales = "free_y") +
+  facet_grid(contrast ~ model_name, scales = "free_y") +
   geom_vline(xintercept = c(-0.5, 0.5), linetype = "dashed", color = "grey60") +
   geom_hline(yintercept = -log10(0.1), linetype = "dashed", color = "grey60") +
   scale_color_manual(values = c(`TRUE` = "firebrick", `FALSE` = "grey70")) +
-  labs(x = "log2 fold change", y = "-log10(p.value)", color = "FDR < 0.1\nand |diff| > 0.5") +
+  labs(x = "log2 fold change", y = "-log10(p.value)", color = "FDR < 0.1\nand |estimate| > 0.5") +
   theme_minimal(base_size = 12)
 ```
 
@@ -251,25 +260,25 @@ diamonds mark proteins rescued (missing in plain lm).
 
 ``` r
 results_protein_2f |>
-  dplyr::group_by(modelName, contrast) |>
+  dplyr::group_by(model_name, contrast) |>
   dplyr::slice_min(order_by = p.value, n = 5, with_ties = FALSE) |>
   dplyr::ungroup() |>
-  dplyr::select(modelName, estimate_type, contrast, protein_Id, diff, p.value, FDR)
+  dplyr::select(model_name, estimate_type, contrast, protein_Id, estimate, p.value, FDR)
 ```
 
     ## # A tibble: 90 × 7
-    ##    modelName estimate_type contrast  protein_Id    diff  p.value      FDR
-    ##    <chr>     <chr>         <chr>     <chr>        <dbl>    <dbl>    <dbl>
-    ##  1 deqms     observed      T_C_gv_KO qc8ZRR~4628  0.628 2.16e-13 1.71e-11
-    ##  2 deqms     observed      T_C_gv_KO H7jUye~2322  0.493 2.01e-10 7.94e- 9
-    ##  3 deqms     observed      T_C_gv_KO zO74Fn~0389 -0.342 4.69e-10 1.01e- 8
-    ##  4 deqms     observed      T_C_gv_KO lRuJ5o~6058  0.542 5.11e-10 1.01e- 8
-    ##  5 deqms     observed      T_C_gv_KO uLYRH7~7195  0.588 1.51e- 9 2.35e- 8
-    ##  6 deqms     observed      T_C_gv_WT uLYRH7~7195 -0.904 5.36e-11 4.12e- 9
-    ##  7 deqms     observed      T_C_gv_WT qc8ZRR~4628  0.420 1.88e-10 7.24e- 9
-    ##  8 deqms     observed      T_C_gv_WT HnBvvB~5903  0.335 1.20e- 9 3.07e- 8
-    ##  9 deqms     observed      T_C_gv_WT IPV3OT~3010  0.467 2.42e- 9 4.66e- 8
-    ## 10 deqms     observed      T_C_gv_WT lCgO3j~8152  0.402 4.22e- 9 6.41e- 8
+    ##    model_name estimate_type contrast  protein_Id  estimate  p.value      FDR
+    ##    <chr>      <chr>         <chr>     <chr>          <dbl>    <dbl>    <dbl>
+    ##  1 deqms      observed      T_C_gv_KO qc8ZRR~4628    11.7  1.88e-15 1.48e-13
+    ##  2 deqms      observed      T_C_gv_KO H7jUye~2322    12.3  9.22e-14 3.64e-12
+    ##  3 deqms      observed      T_C_gv_KO lRuJ5o~6058    13.2  3.83e-13 1.01e-11
+    ##  4 deqms      observed      T_C_gv_KO uLYRH7~7195    10.6  3.27e-11 5.85e-10
+    ##  5 deqms      observed      T_C_gv_KO zO74Fn~0389    -7.00 3.70e-11 5.85e-10
+    ##  6 deqms      observed      T_C_gv_WT qc8ZRR~4628     7.61 2.14e-11 6.62e-10
+    ##  7 deqms      observed      T_C_gv_WT uLYRH7~7195   -14.0  2.34e-11 6.62e-10
+    ##  8 deqms      observed      T_C_gv_WT IPV3OT~3010     9.92 2.58e-11 6.62e-10
+    ##  9 deqms      observed      T_C_gv_WT lCgO3j~8152     8.76 4.04e-11 7.77e-10
+    ## 10 deqms      observed      T_C_gv_WT HnBvvB~5903     6.61 7.24e-11 1.12e- 9
     ## # ℹ 80 more rows
 
 ## Proteins that could not be estimated
@@ -288,7 +297,16 @@ missing_all_2f <- dplyr::bind_rows(
   fa_deqms_2f$get_missing() |> dplyr::mutate(facade = "deqms"),
   fa_firth_protein_2f$get_missing() |> dplyr::mutate(facade = "firth")
 )
+```
 
+    ## Warning: moderated_p_deqms_long: condition messages in 3/3 groups.
+    ## contrast=T_C_gv_WT (pseudoinverse used at 1; neighborhood radius 1; reciprocal
+    ## condition number 4.7214e-17); contrast=T_C_gv_KO (pseudoinverse used at 1;
+    ## neighborhood radius 1; reciprocal condition number 2.9356e-17);
+    ## contrast=WT_KO_comp (pseudoinverse used at 1; neighborhood radius 1; reciprocal
+    ## condition number 6.0112e-17)
+
+``` r
 missing_all_2f |>
   dplyr::count(facade, contrast, name = "n_missing") |>
   knitr::kable(caption = "Number of missing protein x contrast pairs per facade")
@@ -326,10 +344,10 @@ if (length(missing_proteins_2f) > 0) {
 
 | protein_Id | A_V1 | A_V2 | A_V3 | A_V4 | B_V1 | B_V2 | B_V3 | B_V4 | C_V1 | C_V2 | C_V3 | C_V4 | Ctrl_V1 | Ctrl_V2 | Ctrl_V3 | Ctrl_V4 |
 |:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| hjVK4f~9433 | NA | NA | 3.88 | NA | 4.42 | 4.35 | 4.28 | 4.29 | NA | NA | NA | NA | NA | 3.68 | NA | 3.86 |
-| mVseto~9392 | 4.40 | 4.50 | 4.47 | NA | 4.67 | 4.63 | 4.66 | 4.69 | 4.62 | 4.72 | 4.54 | 4.64 | NA | NA | NA | NA |
-| QQg7IC~3558 | 3.98 | NA | NA | 3.83 | 4.34 | 4.31 | 4.36 | 4.31 | 4.38 | 4.31 | NA | 4.41 | NA | NA | NA | NA |
-| zvzYsk~2881 | NA | 3.79 | 3.92 | NA | NA | NA | NA | NA | NA | 3.83 | NA | 3.92 | 4.18 | 4.17 | NA | NA |
+| hjVK4f~9433 | NA | NA | 14.76 | NA | 21.47 | 20.38 | 19.37 | 19.61 | NA | NA | NA | NA | NA | 12.86 | NA | 14.51 |
+| mVseto~9392 | 21.37 | 22.77 | 22.32 | NA | 25.49 | 24.76 | 25.22 | 25.78 | 24.51 | 26.43 | 23.11 | 24.96 | NA | NA | NA | NA |
+| QQg7IC~3558 | 15.77 | NA | NA | 14.25 | 20.30 | 19.81 | 20.51 | 19.89 | 20.87 | 19.89 | NA | 21.20 | NA | NA | NA | NA |
+| zvzYsk~2881 | NA | 13.88 | 15.16 | NA | NA | NA | NA | NA | NA | 14.56 | NA | 15.16 | 17.99 | 17.84 | NA | NA |
 
 Per-sample intensities of proteins that could not be estimated
 
@@ -352,9 +370,9 @@ if (length(lm_missing_proteins_2f) > 0) {
   rescued_2f <- results_protein_2f |>
     dplyr::filter(
       protein_Id %in% lm_missing_proteins_2f,
-      modelName %in% c("lm_impute", "limma_impute")
+      model_name %in% c("lm_impute", "limma_impute")
     ) |>
-    dplyr::arrange(protein_Id, contrast, modelName)
+    dplyr::arrange(protein_Id, contrast, model_name)
 
   rescued_2f |>
     knitr::kable(
@@ -366,32 +384,32 @@ if (length(lm_missing_proteins_2f) > 0) {
 }
 ```
 
-| modelName | estimate_type | protein_Id | contrast | avgAbd | diff | FDR | statistic | std.error | df | p.value | conf.low | conf.high | sigma | rescued | significant |
+| model_name | estimate_type | protein_Id | contrast | avg_abundance | estimate | FDR | statistic | std.error | df | p.value | conf.low | conf.high | sigma | rescued | significant |
 |:---|:---|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|
-| limma_impute | lod_imputed | QQg7IC~3558 | T_C_gv_KO | 4.125 | 0.411 | 0.002 | 5.353 | 0.077 | 8.398 | 0.001 | 0.235 | 0.587 | 0.109 | FALSE | FALSE |
-| lm_impute | lod_imputed | QQg7IC~3558 | T_C_gv_KO | 4.125 | 0.411 | 0.001 | 5.648 | 0.073 | 8.380 | 0.000 | 0.245 | 0.578 | 0.103 | FALSE | FALSE |
-| limma_impute | lod_imputed | QQg7IC~3558 | T_C_gv_WT | 4.075 | 0.351 | 0.005 | 4.568 | 0.077 | 8.398 | 0.002 | 0.175 | 0.526 | 0.109 | TRUE | FALSE |
-| lm_impute | lod_imputed | QQg7IC~3558 | T_C_gv_WT | 4.075 | 0.351 | 0.003 | 4.819 | 0.073 | 8.380 | 0.001 | 0.184 | 0.517 | 0.103 | TRUE | FALSE |
-| limma_impute | lod_imputed | QQg7IC~3558 | WT_KO_comp | 0.381 | -0.060 | 0.688 | -0.556 | 0.109 | 8.398 | 0.593 | -0.309 | 0.188 | 0.109 | TRUE | FALSE |
-| lm_impute | lod_imputed | QQg7IC~3558 | WT_KO_comp | 0.381 | -0.060 | 0.665 | -0.586 | 0.103 | 8.380 | 0.573 | -0.296 | 0.175 | 0.103 | TRUE | FALSE |
-| limma_impute | lod_imputed | hjVK4f~9433 | T_C_gv_KO | 4.118 | 0.435 | 0.003 | 5.705 | 0.076 | 6.398 | 0.001 | 0.251 | 0.620 | 0.108 | FALSE | FALSE |
-| lm_impute | lod_imputed | hjVK4f~9433 | T_C_gv_KO | 4.118 | 0.435 | 0.002 | 5.954 | 0.073 | 6.380 | 0.001 | 0.259 | 0.612 | 0.103 | FALSE | FALSE |
-| limma_impute | lod_imputed | hjVK4f~9433 | T_C_gv_WT | 3.900 | 0.000 | 1.000 | 0.000 | 0.076 | 6.398 | 1.000 | -0.184 | 0.184 | 0.108 | TRUE | FALSE |
-| lm_impute | lod_imputed | hjVK4f~9433 | T_C_gv_WT | 3.900 | 0.000 | 1.000 | 0.000 | 0.073 | 6.380 | 1.000 | -0.176 | 0.176 | 0.103 | TRUE | FALSE |
-| limma_impute | lod_imputed | hjVK4f~9433 | WT_KO_comp | 0.218 | -0.435 | 0.015 | -4.034 | 0.108 | 6.398 | 0.006 | -0.696 | -0.175 | 0.108 | TRUE | FALSE |
-| lm_impute | lod_imputed | hjVK4f~9433 | WT_KO_comp | 0.218 | -0.435 | 0.013 | -4.210 | 0.103 | 6.380 | 0.005 | -0.685 | -0.186 | 0.103 | TRUE | FALSE |
-| limma_impute | lod_imputed | mVseto~9392 | T_C_gv_KO | 4.519 | 0.280 | 0.002 | 4.803 | 0.058 | 10.398 | 0.001 | 0.151 | 0.409 | 0.109 | FALSE | FALSE |
-| lm_impute | lod_imputed | mVseto~9392 | T_C_gv_KO | 4.519 | 0.280 | 0.001 | 5.101 | 0.055 | 10.380 | 0.000 | 0.158 | 0.402 | 0.103 | FALSE | FALSE |
-| limma_impute | lod_imputed | mVseto~9392 | T_C_gv_WT | 4.271 | 0.742 | 0.000 | 11.611 | 0.064 | 10.398 | 0.000 | 0.600 | 0.883 | 0.109 | TRUE | TRUE |
-| lm_impute | lod_imputed | mVseto~9392 | T_C_gv_WT | 4.271 | 0.742 | 0.000 | 11.531 | 0.064 | 10.380 | 0.000 | 0.599 | 0.884 | 0.103 | TRUE | TRUE |
-| limma_impute | lod_imputed | mVseto~9392 | WT_KO_comp | 0.511 | 0.462 | 0.002 | 5.145 | 0.090 | 10.398 | 0.000 | 0.263 | 0.661 | 0.109 | TRUE | FALSE |
-| lm_impute | lod_imputed | mVseto~9392 | WT_KO_comp | 0.511 | 0.462 | 0.001 | 5.463 | 0.085 | 10.380 | 0.000 | 0.274 | 0.649 | 0.103 | TRUE | FALSE |
-| limma_impute | lod_imputed | zvzYsk~2881 | T_C_gv_KO | 3.902 | -0.004 | 0.982 | -0.054 | 0.072 | 5.398 | 0.959 | -0.185 | 0.177 | 0.107 | TRUE | FALSE |
-| lm_impute | lod_imputed | zvzYsk~2881 | T_C_gv_KO | 3.902 | -0.004 | 0.982 | -0.056 | 0.070 | 5.380 | 0.957 | -0.179 | 0.171 | 0.104 | TRUE | FALSE |
-| limma_impute | lod_imputed | zvzYsk~2881 | T_C_gv_WT | 3.971 | -0.133 | 0.178 | -1.902 | 0.070 | 5.398 | 0.111 | -0.310 | 0.043 | 0.107 | FALSE | FALSE |
-| lm_impute | lod_imputed | zvzYsk~2881 | T_C_gv_WT | 3.971 | -0.133 | 0.172 | -1.915 | 0.070 | 5.380 | 0.110 | -0.309 | 0.042 | 0.104 | FALSE | FALSE |
-| limma_impute | lod_imputed | zvzYsk~2881 | WT_KO_comp | -0.069 | -0.129 | 0.360 | -1.269 | 0.102 | 5.398 | 0.256 | -0.386 | 0.127 | 0.107 | TRUE | FALSE |
-| lm_impute | lod_imputed | zvzYsk~2881 | WT_KO_comp | -0.069 | -0.129 | 0.339 | -1.315 | 0.098 | 5.380 | 0.242 | -0.377 | 0.118 | 0.104 | TRUE | FALSE |
+| limma_impute | lod_imputed | QQg7IC~3558 | T_C_gv_KO | 17.568 | 5.119 | 0.004 | 4.227 | 1.211 | 10.289 | 0.002 | 2.431 | 7.807 | 1.713 | FALSE | TRUE |
+| lm_impute | lod_imputed | QQg7IC~3558 | T_C_gv_KO | 17.568 | 5.119 | 0.004 | 4.252 | 1.204 | 10.284 | 0.002 | 2.446 | 7.791 | 1.702 | FALSE | TRUE |
+| limma_impute | lod_imputed | QQg7IC~3558 | T_C_gv_WT | 16.967 | 4.424 | 0.012 | 3.653 | 1.211 | 10.289 | 0.004 | 1.736 | 7.112 | 1.713 | TRUE | TRUE |
+| lm_impute | lod_imputed | QQg7IC~3558 | T_C_gv_WT | 16.967 | 4.424 | 0.011 | 3.675 | 1.204 | 10.284 | 0.004 | 1.751 | 7.096 | 1.702 | TRUE | TRUE |
+| limma_impute | lod_imputed | QQg7IC~3558 | WT_KO_comp | 4.771 | -0.695 | 0.725 | -0.406 | 1.713 | 10.289 | 0.693 | -4.496 | 3.106 | 1.713 | TRUE | FALSE |
+| lm_impute | lod_imputed | QQg7IC~3558 | WT_KO_comp | 4.771 | -0.695 | 0.725 | -0.408 | 1.702 | 10.284 | 0.691 | -4.474 | 3.084 | 1.702 | TRUE | FALSE |
+| limma_impute | lod_imputed | hjVK4f~9433 | T_C_gv_KO | 17.481 | 5.451 | 0.005 | 4.489 | 1.214 | 8.289 | 0.002 | 2.668 | 8.234 | 1.717 | FALSE | TRUE |
+| lm_impute | lod_imputed | hjVK4f~9433 | T_C_gv_KO | 17.481 | 5.451 | 0.004 | 4.509 | 1.209 | 8.284 | 0.002 | 2.680 | 8.222 | 1.709 | FALSE | TRUE |
+| limma_impute | lod_imputed | hjVK4f~9433 | T_C_gv_WT | 14.755 | 0.000 | 1.000 | 0.000 | 1.214 | 8.289 | 1.000 | -2.783 | 2.783 | 1.717 | TRUE | FALSE |
+| lm_impute | lod_imputed | hjVK4f~9433 | T_C_gv_WT | 14.755 | 0.000 | 1.000 | 0.000 | 1.209 | 8.284 | 1.000 | -2.771 | 2.771 | 1.709 | TRUE | FALSE |
+| limma_impute | lod_imputed | hjVK4f~9433 | WT_KO_comp | 2.725 | -5.451 | 0.030 | -3.174 | 1.717 | 8.289 | 0.013 | -9.387 | -1.515 | 1.717 | TRUE | TRUE |
+| lm_impute | lod_imputed | hjVK4f~9433 | WT_KO_comp | 2.725 | -5.451 | 0.030 | -3.189 | 1.709 | 8.284 | 0.012 | -9.370 | -1.532 | 1.709 | TRUE | TRUE |
+| limma_impute | lod_imputed | mVseto~9392 | T_C_gv_KO | 23.192 | 4.196 | 0.002 | 4.592 | 0.914 | 12.289 | 0.001 | 2.210 | 6.182 | 1.709 | FALSE | TRUE |
+| lm_impute | lod_imputed | mVseto~9392 | T_C_gv_KO | 23.192 | 4.196 | 0.002 | 4.624 | 0.907 | 12.284 | 0.001 | 2.224 | 6.168 | 1.698 | FALSE | TRUE |
+| limma_impute | lod_imputed | mVseto~9392 | T_C_gv_WT | 19.872 | 10.233 | 0.000 | 9.550 | 1.071 | 12.289 | 0.000 | 7.904 | 12.561 | 1.709 | TRUE | TRUE |
+| lm_impute | lod_imputed | mVseto~9392 | T_C_gv_WT | 19.872 | 10.233 | 0.000 | 9.617 | 1.064 | 12.284 | 0.000 | 7.920 | 12.545 | 1.698 | TRUE | TRUE |
+| limma_impute | lod_imputed | mVseto~9392 | WT_KO_comp | 7.214 | 6.037 | 0.004 | 4.287 | 1.408 | 12.289 | 0.001 | 2.977 | 9.097 | 1.709 | TRUE | TRUE |
+| lm_impute | lod_imputed | mVseto~9392 | WT_KO_comp | 7.214 | 6.037 | 0.004 | 4.317 | 1.398 | 12.284 | 0.001 | 2.998 | 9.076 | 1.698 | TRUE | TRUE |
+| limma_impute | lod_imputed | zvzYsk~2881 | T_C_gv_KO | 14.796 | -0.081 | 0.970 | -0.070 | 1.154 | 7.289 | 0.946 | -2.788 | 2.626 | 1.720 | TRUE | FALSE |
+| lm_impute | lod_imputed | zvzYsk~2881 | T_C_gv_KO | 14.796 | -0.081 | 0.970 | -0.070 | 1.150 | 7.284 | 0.946 | -2.779 | 2.617 | 1.714 | TRUE | FALSE |
+| limma_impute | lod_imputed | zvzYsk~2881 | T_C_gv_WT | 15.586 | -1.498 | 0.360 | -1.298 | 1.154 | 7.289 | 0.234 | -4.206 | 1.209 | 1.720 | FALSE | FALSE |
+| lm_impute | lod_imputed | zvzYsk~2881 | T_C_gv_WT | 15.586 | -1.498 | 0.357 | -1.303 | 1.150 | 7.284 | 0.232 | -4.197 | 1.200 | 1.714 | FALSE | FALSE |
+| limma_impute | lod_imputed | zvzYsk~2881 | WT_KO_comp | -0.790 | -1.417 | 0.516 | -0.868 | 1.632 | 7.289 | 0.413 | -5.246 | 2.411 | 1.720 | TRUE | FALSE |
+| lm_impute | lod_imputed | zvzYsk~2881 | WT_KO_comp | -0.790 | -1.417 | 0.514 | -0.871 | 1.626 | 7.284 | 0.411 | -5.233 | 2.399 | 1.714 | TRUE | FALSE |
 
 Contrast estimates from lm_impute and limma_impute for proteins that
 plain lm could not estimate
@@ -399,7 +417,7 @@ plain lm could not estimate
 ## Peptide-input facades
 
 The mixed-effects `lmer_nested` facade and `ropeca_nested` require
-lower-level measurements below the analysis subject. The
+lower-level measurements below the analysis feature. The
 `binomial_firth_nested` facade models peptide detection, like `firth`
 above, but from peptide-level input: it counts the detected peptides per
 protein and sample. All three still return protein-level contrasts.
@@ -411,14 +429,24 @@ fa_lmer_2f <- build_contrast_analysis(
   contrasts_2f,
   method = "lmer_nested"
 )
+```
 
+    ## Warning: fit (Model): 19 fits failed (e.g. 3psotQ~9012, 5uBCHn~9941, bPqM4p~9458, Buwx6N~6011, gGBBNq~4169, ...): Error: grouping factors must have > 1 sampled level
+    ## See $provenance().
+
+``` r
 fa_ropeca_2f <- build_contrast_analysis(
   lfq_peptide_2f,
   "~ Subgroup",
   contrasts_2f,
   method = "ropeca_nested"
 )
+```
 
+    ## Warning: fit (Model): 2 fits failed (e.g. DhfOov~8080~v1mk9WDG, LyASAE~0073~UfpAAF3b): Error in `contrasts<-`(`*tmp*`, value = contr.funs[1 + isOF[nn]]): contrasts can be applied only to factors with 2 or more levels
+    ## See $provenance().
+
+``` r
 fa_binomial_firth_2f <- build_contrast_analysis(
   lfq_peptide_2f,
   "~ Subgroup",
@@ -427,6 +455,28 @@ fa_binomial_firth_2f <- build_contrast_analysis(
 )
 ```
 
+The warnings name the proteins that could not be fitted: `lmer_nested`
+needs at least two peptides per protein for its random peptide effect,
+and `ropeca_nested` skips peptides observed in one group only. The other
+proteins are analysed, and `$provenance()` records the failures:
+
+``` r
+fa_lmer_2f$provenance()
+```
+
+    ## # A tibble: 9 × 8
+    ##   source    step        event                    n ids   reason failure response
+    ##   <chr>     <chr>       <chr>                <int> <lis> <chr>  <lgl>   <chr>   
+    ## 1 model     fit (Model) fits failed             19 <chr> Error… TRUE    NA      
+    ## 2 model     fit (Model) singular fits           57 <chr> coeff… FALSE   NA      
+    ## 3 model     fit (Model) missing responses d…  1338 <chr> NA re… FALSE   NA      
+    ## 4 contrasts get_missing features absent fro…    19 <chr> fit f… FALSE   NA      
+    ## 5 contrasts get_missing features absent fro…    19 <chr> fit f… FALSE   NA      
+    ## 6 contrasts get_missing features absent fro…    19 <chr> fit f… FALSE   NA      
+    ## 7 contrasts get_missing features absent fro…     1 <chr> contr… FALSE   NA      
+    ## 8 contrasts get_missing features absent fro…     2 <chr> contr… FALSE   NA      
+    ## 9 contrasts get_missing features absent fro…     1 <chr> contr… FALSE   NA
+
 ``` r
 results_peptide_2f <- bind_rows(
   fa_lmer_2f$get_contrasts(),
@@ -434,36 +484,36 @@ results_peptide_2f <- bind_rows(
   fa_binomial_firth_2f$get_contrasts()
 ) |>
   dplyr::select(dplyr::any_of(c(
-    "modelName", "estimate_type", "protein_Id", "contrast", "avgAbd", "diff", "FDR",
+    "model_name", "estimate_type", "protein_Id", "contrast", "avg_abundance", "estimate", "FDR",
     "statistic", "std.error", "df", "p.value", "conf.low", "conf.high",
     "sigma"
   ))) |>
   dplyr::mutate(
-    significant = FDR < 0.1 & abs(diff) > 0.5
+    significant = FDR < 0.1 & abs(estimate) > 0.5
   )
 
 results_peptide_2f |>
-  dplyr::count(modelName, name = "n_results")
+  dplyr::count(model_name, name = "n_results")
 ```
 
     ## # A tibble: 3 × 2
-    ##   modelName             n_results
+    ##   model_name            n_results
     ##   <chr>                     <int>
     ## 1 binomial_firth_nested       240
     ## 2 lmer_nested                 179
     ## 3 ropeca_nested               231
 
 ``` r
-ggplot(results_peptide_2f, aes(x = diff, y = -log10(p.value), color = significant)) +
+ggplot(results_peptide_2f, aes(x = estimate, y = -log10(p.value), color = significant)) +
   geom_point(alpha = 0.6, size = 1.2) +
-  facet_grid(contrast ~ modelName, scales = "free_y") +
+  facet_grid(contrast ~ model_name, scales = "free_y") +
   geom_vline(xintercept = c(-0.5, 0.5), linetype = "dashed", color = "grey60") +
   geom_hline(yintercept = -log10(0.1), linetype = "dashed", color = "grey60") +
   scale_color_manual(values = c(`TRUE` = "firebrick", `FALSE` = "grey70")) +
   labs(
     x = "log2 fold change",
     y = "-log10(p.value)",
-    color = "FDR < 0.1\nand |diff| > 0.5"
+    color = "FDR < 0.1\nand |estimate| > 0.5"
   ) +
   theme_minimal(base_size = 12)
 ```
@@ -475,6 +525,69 @@ backends.](TwoFactorDesigns_files/figure-html/volcano_peptide_2f-1.png)
 Volcano plots for the peptide-level facades. Rows are contrasts, columns
 are backends.
 
+## Does the genotype matter at all? A test of nested models
+
+The contrasts above test single comparisons. Whether genotype has any
+effect, as a main effect or by changing the treatment effect, compares
+two nested models: `~ Subgroup` with all four subgroups, and
+`~ Condition` without genotype. `~ Condition` is nested in `~ Subgroup`
+because each subgroup belongs to one condition; adding `Condition` to
+`~ Subgroup` would change nothing and only give aliased coefficients.
+[`nested_model_test()`](https://fgcz.github.io/prolfqua/reference/nested_model_test.md)
+tests the reduced model against the complete one for each protein. Both
+models are fitted with
+[`build_model()`](https://fgcz.github.io/prolfqua/reference/build_model.md)
+on the same protein data, which needs both factors in the configuration.
+
+``` r
+cfg_lrt <- dd$config$clone(deep = TRUE)
+cfg_lrt$factors <- c(Subgroup = "Subgroup", Condition = "Condition")
+cfg_lrt$factor_depth <- 1
+lfq_lrt <- LFQData$new(data_subgroup, cfg_lrt)
+lfq_lrt <- lfq_lrt$get_aggregator()$aggregate()
+
+model_subgroup <- build_model(lfq_lrt, "~ Subgroup", method = "lm")
+model_condition <- build_model(lfq_lrt, "~ Condition", method = "lm")
+genotype <- nested_model_test(model_subgroup, model_condition)
+head(genotype)
+```
+
+    ## # A tibble: 6 × 7
+    ##   protein_Id  test  statistic   df1   df2       p.value          FDR
+    ##   <chr>       <chr>     <dbl> <dbl> <dbl>         <dbl>        <dbl>
+    ## 1 38wikS~6412 F          3.79     2 17.1  0.0434        0.0609      
+    ## 2 3OqWqK~1702 F         13.2      2 15.1  0.000490      0.00142     
+    ## 3 3psotQ~9012 F         87.0      2 16.1  0.00000000242 0.0000000387
+    ## 4 5uBCHn~9941 F         10.6      2 14.1  0.00158       0.00352     
+    ## 5 a4nGHi~7840 F          4.31     2 17.1  0.0305        0.0460      
+    ## 6 bPqM4p~9458 F          4.19     2  8.06 0.0567        0.0782
+
+``` r
+attr(genotype, "settings")$reference
+```
+
+    ## [1] "F(df1, df2), df2 = residual df + df.prior (moderated)"
+
+``` r
+sum(genotype$FDR < 0.05)
+```
+
+    ## [1] 54
+
+``` r
+hist(genotype$p.value, breaks = 20, main = "", xlab = "p-value")
+```
+
+![](TwoFactorDesigns_files/figure-html/nested_model_test_genotype-1.png)
+
+The reduced model has two parameters fewer (four subgroup means against
+two condition means), so the F-test has two numerator degrees of freedom
+(`df1`) and detects any pattern of genotype effects, not only the ones
+named in the contrasts. The residual variance is moderated across
+proteins, as for the contrasts, which adds the prior degrees of freedom
+to `df2`; `moderate = FALSE` gives the p-values of
+[`anova()`](https://rdrr.io/r/stats/anova.html).
+
 ## Remarks
 
 The facades make it easy to benchmark alternative contrast backends
@@ -482,7 +595,7 @@ without rewriting the analysis pipeline:
 
 - the protein-level facades now enforce aggregation before modelling
 - the peptide-level facades now explicitly require lower-level hierarchy
-  below the analysis subject
+  below the analysis feature
 - the shared facade API still makes it straightforward to compare
   methods once the data level is chosen consistently
 
@@ -517,36 +630,33 @@ sessionInfo()
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] ggplot2_4.0.4    dplyr_1.2.1      prolfqua_0.99.14 BiocStyle_2.40.0
+    ## [1] ggplot2_4.0.5    dplyr_1.2.1      prolfqua_1.1.2   BiocStyle_2.40.0
     ## 
     ## loaded via a namespace (and not attached):
-    ##  [1] tidyselect_1.2.1       farver_2.1.2           S7_1.0.0              
-    ##  [4] fastmap_1.2.0          digest_0.6.39          rpart_4.1.27          
-    ##  [7] lifecycle_1.0.5        survival_3.8-12        statmod_1.5.2         
-    ## [10] magrittr_2.0.5         compiler_4.6.2         rlang_1.3.0           
-    ## [13] sass_0.4.10            progress_1.2.3         tools_4.6.2           
-    ## [16] utf8_1.2.6             yaml_2.3.12            knitr_1.52            
-    ## [19] labeling_0.4.3         prettyunits_1.2.0      htmlwidgets_1.6.4     
-    ## [22] RColorBrewer_1.1-3     numDeriv_2016.8-1.1    withr_3.0.3           
-    ## [25] purrr_1.2.2            desc_1.4.3             nnet_7.3-21           
-    ## [28] grid_4.6.2             jomo_2.7-6             mice_3.19.0           
-    ## [31] scales_1.4.0           iterators_1.0.14       MASS_7.3-66           
-    ## [34] cli_3.6.6              rmarkdown_2.32         crayon_1.5.3          
-    ## [37] ragg_1.5.2             reformulas_0.4.4       generics_0.1.4        
-    ## [40] otel_0.3.0             minqa_1.2.8            cachem_1.1.0          
-    ## [43] stringr_1.6.0          operator.tools_1.6.3.1 splines_4.6.2         
-    ## [46] BiocManager_1.30.27    vctrs_0.7.3            boot_1.3-32           
-    ## [49] glmnet_5.2             Matrix_1.7-6           jsonlite_2.0.0        
-    ## [52] bookdown_0.48          hms_1.1.4              mitml_0.4-5           
-    ## [55] ggrepel_0.9.8          systemfonts_1.3.3      foreach_1.5.2         
-    ## [58] limma_3.68.5           tidyr_1.3.2            jquerylib_0.1.4       
-    ## [61] glue_1.8.1             pkgdown_2.2.1          nloptr_2.2.1          
-    ## [64] pan_2.0                codetools_0.2-20       stringi_1.8.9         
-    ## [67] gtable_0.3.6           shape_1.4.6.1          lmerTest_3.2-1        
-    ## [70] lme4_2.1-0             tibble_3.3.1           pillar_1.11.1         
-    ## [73] htmltools_0.5.9        R6_2.6.1               textshaping_1.0.5     
-    ## [76] Rdpack_2.6.6           formula.tools_1.7.1    evaluate_1.0.5        
-    ## [79] lattice_0.23-1         rbibutils_2.4.1        backports_1.5.1       
-    ## [82] broom_1.0.13           bslib_0.12.0           Rcpp_1.1.2            
-    ## [85] nlme_3.1-171           mgcv_1.9-4             logistf_1.26.1        
-    ## [88] xfun_0.62              fs_2.1.0               pkgconfig_2.0.3
+    ##  [1] gtable_0.3.6           xfun_0.63              bslib_0.12.0          
+    ##  [4] formula.tools_1.7.1    htmlwidgets_1.6.4      ggrepel_0.9.8         
+    ##  [7] lattice_0.23-1         numDeriv_2016.8-1.1    Rdpack_2.6.6          
+    ## [10] vctrs_0.7.3            tools_4.6.2            generics_0.1.4        
+    ## [13] tibble_3.3.1           pkgconfig_2.0.3        Matrix_1.7-6          
+    ## [16] RColorBrewer_1.1-3     S7_1.0.1               desc_1.4.3            
+    ## [19] lifecycle_1.0.5        compiler_4.6.2         farver_2.1.2          
+    ## [22] stringr_1.6.0          textshaping_1.1.0      progress_1.2.3        
+    ## [25] statmod_1.5.2          lmerTest_3.2-1         htmltools_0.5.9       
+    ## [28] sass_0.5.0             yaml_2.3.12            mice_3.20.0           
+    ## [31] nloptr_2.2.1           pillar_1.11.1          pkgdown_2.2.1         
+    ## [34] crayon_1.5.3           jquerylib_0.1.4        tidyr_1.3.2           
+    ## [37] MASS_7.3-66            cachem_1.1.0           limma_3.68.5          
+    ## [40] reformulas_0.4.4       boot_1.3-32            rpart_4.1.27          
+    ## [43] nlme_3.1-171           tidyselect_1.2.1       digest_0.6.39         
+    ## [46] stringi_1.8.9          purrr_1.2.2            bookdown_0.48         
+    ## [49] labeling_0.4.3         splines_4.6.2          operator.tools_1.6.3.1
+    ## [52] fastmap_1.2.0          grid_4.6.2             cli_3.6.6             
+    ## [55] magrittr_2.0.5         utf8_1.2.6             broom_1.0.13          
+    ## [58] withr_3.0.3            prettyunits_1.2.0      scales_1.4.0          
+    ## [61] backports_1.5.1        logistf_1.26.1         rmarkdown_2.32        
+    ## [64] lme4_2.1-0             otel_0.3.0             nnet_7.3-21           
+    ## [67] ragg_1.5.2             hms_1.1.4              evaluate_1.0.5        
+    ## [70] knitr_1.52             rbibutils_2.4.1        mgcv_1.9-4            
+    ## [73] rlang_1.3.0            Rcpp_1.1.2             glue_1.8.1            
+    ## [76] BiocManager_1.30.27    minqa_1.2.8            jsonlite_2.0.0        
+    ## [79] R6_2.6.1               systemfonts_1.3.5      fs_2.1.0

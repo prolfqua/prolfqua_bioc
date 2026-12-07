@@ -1,15 +1,9 @@
-# Base class for per-subject model strategies
+# Base class for per-feature model strategies
 
 Holds the fields, constructor and default methods shared by
-[`StrategyLM`](https://fgcz.github.io/prolfqua/reference/StrategyLM.md),
-[`StrategyRLM`](https://fgcz.github.io/prolfqua/reference/StrategyRLM.md),
-[`StrategyLmer`](https://fgcz.github.io/prolfqua/reference/StrategyLmer.md),
-[`StrategyRfit`](https://fgcz.github.io/prolfqua/reference/StrategyRfit.md),
-[`StrategyLogistf`](https://fgcz.github.io/prolfqua/reference/StrategyLogistf.md)
-and
-[`StrategyBinomial`](https://fgcz.github.io/prolfqua/reference/StrategyBinomial.md).
-A subclass implements the private `fit(x)` method and overrides only the
-methods that differ.
+`StrategyLM`, `StrategyRLM`, `StrategyLmer`, `StrategyRfit`,
+`StrategyLogistf` and `StrategyBinomial`. A subclass implements the
+private `fit(x)` method and overrides only the methods that differ.
 
 ## Value
 
@@ -27,8 +21,12 @@ An R6 class generator.
 
 - `anova_df`:
 
-  ANOVA extractor, see
-  [`AnovaExtractor`](https://fgcz.github.io/prolfqua/reference/AnovaExtractor.md)
+  ANOVA extractor, see `AnovaExtractor`
+
+- `control`:
+
+  convergence controls passed to the fitting backend (empty for
+  non-iterative fits)
 
 ## Methods
 
@@ -46,6 +44,8 @@ An R6 class generator.
 
 - [`StrategyBase$sigma()`](#method-StrategyBase-sigma)
 
+- [`StrategyBase$zero_residual_variance()`](#method-StrategyBase-zero_residual_variance)
+
 - [`StrategyBase$clone()`](#method-StrategyBase-clone)
 
 ------------------------------------------------------------------------
@@ -56,7 +56,7 @@ Create a new strategy
 
 #### Usage
 
-    StrategyBase$new(modelstr, model_name = "Model")
+    StrategyBase$new(modelstr, model_name = "Model", control = list())
 
 #### Arguments
 
@@ -68,11 +68,16 @@ Create a new strategy
 
   name of model
 
+- `control`:
+
+  named list of convergence controls merged over the strategy's
+  defaults; names the backend does not accept raise a classed error
+
 ------------------------------------------------------------------------
 
 ### `StrategyBase$model_fun()`
 
-Fit the model to one subject's data. A failed fit returns the error
+Fit the model to one feature's data. A failed fit returns the error
 message.
 
 #### Usage
@@ -83,7 +88,7 @@ message.
 
 - `x`:
 
-  data.frame for one subject
+  data.frame for one feature
 
 - `pb`:
 
@@ -119,8 +124,8 @@ Compute contrasts from fitted model
 
 - `...`:
 
-  passed to
-  [`compute_contrast`](https://fgcz.github.io/prolfqua/reference/compute_contrast.md)
+  `m` (fitted model), `linfct` (contrast weights on its coefficients)
+  and `confint`, the confidence level (default 0.95)
 
 ------------------------------------------------------------------------
 
@@ -153,6 +158,27 @@ Get residual standard error
 - `model`:
 
   fitted model
+
+------------------------------------------------------------------------
+
+### `StrategyBase$zero_residual_variance()`
+
+Flag residual scales indistinguishable from zero (constant or noiseless
+response); their tests are set to NA
+
+#### Usage
+
+    StrategyBase$zero_residual_variance(sigma, scale)
+
+#### Arguments
+
+- `sigma`:
+
+  residual scales, one per contrast row
+
+- `scale`:
+
+  response level of the same rows (average abundance)
 
 ------------------------------------------------------------------------
 

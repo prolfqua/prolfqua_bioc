@@ -10,15 +10,18 @@ An R6 class generator.
 
 Other LFQData:
 [`AggregateLimpa`](https://fgcz.github.io/prolfqua/reference/AggregateLimpa.md),
+[`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md),
 [`AggregateMedpolish`](https://fgcz.github.io/prolfqua/reference/AggregateMedpolish.md),
-[`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md),
 [`AggregateTopN`](https://fgcz.github.io/prolfqua/reference/AggregateTopN.md),
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md),
 [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md),
 [`LFQDataPlotter`](https://fgcz.github.io/prolfqua/reference/LFQDataPlotter.md),
 [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md),
-[`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md),
-[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+[`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md),
+[`plot.LFQData()`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md),
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md),
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
 
 ## Public fields
 
@@ -78,7 +81,8 @@ create analyse variances and CV
 
 - `lfqdata`:
 
-  LFQData object
+  [LFQData](https://fgcz.github.io/prolfqua/reference/LFQData.md) object
+  with the data and its configuration
 
 - `stats`:
 
@@ -238,19 +242,21 @@ compute sample size for entire dataset
 
 - `probs`:
 
-  quantiles of sd for which sample size should be computed
+  numeric vector of probabilities in \[0, 1\]: the quantiles of the sd
+  for which sample sizes are computed
 
 - `delta`:
 
-  effect size
+  numeric vector of positive effect sizes (differences on the response
+  scale)
 
 - `power`:
 
-  power of test
+  one number in (0, 1), the power of the test
 
 - `sig.level`:
 
-  significance level.
+  one number in (0, 1), the significance level
 
 ------------------------------------------------------------------------
 
@@ -266,15 +272,16 @@ compute sample for each protein
 
 - `delta`:
 
-  effect size
+  numeric vector of positive effect sizes (differences on the response
+  scale)
 
 - `power`:
 
-  power of test
+  one number in (0, 1), the power of the test
 
 - `sig.level`:
 
-  significance level.
+  one number in (0, 1), the significance level
 
 ------------------------------------------------------------------------
 
@@ -285,8 +292,7 @@ variances; see
 [`power_fdr_prior_n()`](https://fgcz.github.io/prolfqua/reference/power_fdr_prior_n.md)
 for assumptions and returned values. Grouping and feature identities
 follow the current LFQData configuration, regardless of the `stats` mode
-used to construct this decorator. Untransformed data emit a warning and
-return `NULL`.
+used to construct this decorator. Untransformed data raise an error.
 
 #### Usage
 
@@ -353,7 +359,7 @@ The objects of this class are cloneable with this method.
 ``` r
 # study variance of not normalized data
 #source("c:/Users/wewol/prog/prolfqua/R/LFQData.R")
-runallfuncs <- function(x){
+runallfuncs <- function(x, power = TRUE){
 
   stopifnot("data.frame" %in% class(x$stats()))
   stopifnot("data.frame" %in% class(x$stats_wide()))
@@ -365,32 +371,27 @@ runallfuncs <- function(x){
   stopifnot("ggplot" %in% class(x$violin()))
   stopifnot("ggplot" %in% class(x$violin_median()))
   stopifnot("ggplot" %in% class(x$stdv_vs_mean(size = 400)))
-  if(!x$lfq$is_transformed()){
-    stopifnot(is.null(x$power_t_test()))
-    stopifnot(is.null(x$power_t_test_quantiles()))
-    stopifnot(is.null(x$power_fdr_pilot(delta_mean = 0.1)))
-  } else {
+  # the power methods need transformed data with replicates and raise an error otherwise
+  if (power && x$lfq$is_transformed()) {
     stopifnot(is.list(x$power_fdr_pilot(delta_mean = 0.1, max_n = 20)))
   }
 }
-bb <- prolfqua::sim_lfq_data_peptide_config()
+bb <- prolfqua::sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 
 
 
 lfqdata <- LFQData$new(bb$data, bb$config)
-lfqstats <- lfqdata$get_Stats()
+# treated as raw intensities, the statistics include the CV
+lfqdata$is_transformed(FALSE)
+lfqstats <- lfqdata$get_stats()
 stopifnot(ncol(lfqstats$stats_wide()) == 30)
 lfqstats$violin()
-#> Warning: Removed 2 rows containing non-finite outside the scale range
-#> (`stat_ydensity()`).
-#> Warning: Removed 2 rows containing non-finite outside the scale range
-#> (`stat_summary()`).
 
 runallfuncs(lfqstats)
-#> Warning: power_t_test requires transformed data; aborting.
-#> Warning: power_t_test_quantiles requires transformed data; aborting.
-#> Warning: power_fdr_pilot requires transformed data; aborting.
 x <- lfqstats
 
 #study variance of normalized data
@@ -398,7 +399,7 @@ x <- lfqstats
 
 lfqdata <- LFQData$new(bb$data, bb$config)
 lfqdata$is_transformed(TRUE)
-lfqstats <- lfqdata$get_Stats()
+lfqstats <- lfqdata$get_stats()
 stopifnot(ncol(lfqstats$stats_wide()) == 26)
 runallfuncs(lfqstats)
 
@@ -406,37 +407,32 @@ runallfuncs(lfqstats)
 
 
 # estimates statistics for all samples
-lfqstats <- lfqdata$get_Stats(stats = "all")
+lfqstats <- lfqdata$get_stats(stats = "all")
 stopifnot(ncol(lfqstats$stats_wide()) == 8)
 runallfuncs(lfqstats)
-lfqstats <- lfqdata$get_Stats(stats = "interaction")
+lfqstats <- lfqdata$get_stats(stats = "interaction")
 stopifnot(ncol(lfqstats$stats_wide()) == 20)
 runallfuncs(lfqstats)
 
 # Group size 1
-bb <- prolfqua::sim_lfq_data_peptide_config(N=1)
+bb <- prolfqua::sim_lfq_data(level = "peptide", n_per_group = 1)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 8 rows with NA response for feature and sample combinations absent from the input.
 lfq1 <- LFQData$new(bb$data, bb$config)
-table_factors_size(lfq1$data_long(), lfq1$file_name(),
-  lfq1$sample_name(), lfq1$factor_keys(), lfq1$relevant_factor_keys())
-#> # A tibble: 3 × 2
-#>   group_     n
-#>   <chr>  <int>
-#> 1 A          1
-#> 2 B          1
-#> 3 Ctrl       1
+lfq1$factors()
+#> # A tibble: 3 × 3
+#>   sample  sampleName group_
+#>   <chr>   <chr>      <chr> 
+#> 1 A_V1    A_V1       A     
+#> 2 B_V1    B_V1       B     
+#> 3 Ctrl_V1 Ctrl_V1    Ctrl  
 lfqdata <- LFQData$new(bb$data, bb$config)
-lfqstats <- lfqdata$get_Stats()
+lfqstats <- lfqdata$get_stats()
 
 # stopifnot(ncol(lfqstats$stats_wide()) == 30)
 lfqstats$violin()
-#> Warning: Removed 2 rows containing non-finite outside the scale range
-#> (`stat_ydensity()`).
-#> Warning: Removed 2 rows containing non-finite outside the scale range
-#> (`stat_summary()`).
 
-runallfuncs(lfqstats)
-#> Warning: power_t_test requires transformed data; aborting.
-#> Warning: power_t_test_quantiles requires transformed data; aborting.
-#> Warning: power_fdr_pilot requires transformed data; aborting.
+runallfuncs(lfqstats, power = FALSE)
 ```

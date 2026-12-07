@@ -28,6 +28,10 @@ The vignettes of this package, in reading order:
     [`impute_from_model()`](https://fgcz.github.io/prolfqua/reference/impute_from_model.md)
 8.  [QC and sample size
     estimation](https://fgcz.github.io/prolfqua/articles/QualityControlAndSampleSizeEstimation.md)
+9.  [Transforming and calibrating LFQ
+    data](https://fgcz.github.io/prolfqua/articles/TransformingLFQData.md):
+    the active response, and calibration against internal standards or
+    external calibrants
 
 The package website <https://fgcz.github.io/prolfqua/> has three more
 articles:
@@ -36,13 +40,14 @@ articles:
   dataset](https://fgcz.github.io/prolfqua/articles/ComparingMethods.html):
   all
   [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
-  methods side by side, with plots
+  methods compared with `ContrastsComparison`: the pairs each estimates,
+  their estimates, significant calls and conflicts
 - [Simulating peptide-level
   data](https://fgcz.github.io/prolfqua/articles/SimulateData.html)
-- [Under the hood: strategy, model and
-  contrasts](https://fgcz.github.io/prolfqua/articles/LowLevelAPI.html):
-  the classes behind
-  [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
+- [Per-protein models and coefficient
+  weights](https://fgcz.github.io/prolfqua/articles/LowLevelAPI.html):
+  [`build_model()`](https://fgcz.github.io/prolfqua/reference/build_model.md)
+  and the coefficient weights of contrasts
 
 ## Introduction
 
@@ -65,14 +70,15 @@ build_contrast_analysis() is a factory: the method key selects the
 model, and every model rolls out with the same interface.
 
 The `method` argument selects the model: linear models (`lm`, `rlm`,
-`rfit`), limma and limma-voom, DEqMS variance moderation, limpa’s
-detection probability model, Firth logistic and binomial models of
-detection, mixed models and ROPECA on peptide-level data, a hurdle model
-combining intensity and detection, and variants that impute groups
-without observations at the limit of detection.
+`rfit`), limma and limma-voom (Smyth 2004), DEqMS variance moderation,
+limpa’s detection probability model, Firth logistic and binomial models
+of detection, mixed models (as in MSqRob, Goeminne, Gevaert, and Clement
+2016) and a derivation of ROPECA (Suomi and Elo 2017) on peptide-level
+data, a hurdle model combining intensity and detection, and variants
+that impute groups without observations at the limit of detection.
 
 Every method returns an object with the same interface:
-`get_contrasts()`, `get_Plotter()`, `get_missing()` and `to_wide()`.
+`get_contrasts()`, `get_plotter()`, `get_missing()` and `to_wide()`.
 Results of different methods therefore have the same columns and can be
 compared or combined directly.
 
@@ -84,11 +90,12 @@ and sample:
 - `AnalysisConfiguration` maps the columns of the table to their roles:
   the feature hierarchy (protein, peptide, …), the explanatory factors,
   the sample and the intensity column.
-- `LFQData` holds the data together with its configuration. Its methods
-  return helpers for transformation (`get_Transformer()`), aggregation
-  (`get_Aggregator()`), summary statistics (`get_Stats()`),
-  missing-value summaries (`get_Summariser()`) and plots
-  (`get_Plotter()`).
+- `LFQData` holds the data together with its configuration.
+  [`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md)
+  normalizes it; its methods return helpers for aggregation
+  (`get_aggregator()`), summary statistics (`get_stats()`),
+  missing-value summaries (`get_summariser()`) and plots
+  (`get_plotter()`).
 
 ## Installation
 
@@ -101,22 +108,23 @@ if (!requireNamespace("BiocManager", quietly = TRUE)) {
 BiocManager::install("prolfqua")
 ```
 
-The development version is available on GitHub:
+The development version is available on GitHub; installing it needs the
+remotes package:
 
 ``` r
+install.packages(c("BiocManager", "remotes"))
 BiocManager::install("fgcz/prolfqua")
 ```
 
 ## Quick start
 
 We simulate peptide-level intensities for 100 proteins measured in three
-groups (`A`, `B` and `Ctrl`).
-[`sim_lfq_data_peptide_config()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data_peptide_config.md)
-returns the data together with a matching `AnalysisConfiguration`.
+groups (`A`, `B` and `Ctrl`). `sim_lfq_data(level = "peptide")` returns
+the data together with a matching `AnalysisConfiguration`.
 
 ``` r
 library(prolfqua)
-istar <- sim_lfq_data_peptide_config(Nprot = 100, seed = 1234)
+istar <- sim_lfq_data(level = "peptide", n_proteins = 100, seed = 1234)
 lfqdata <- LFQData$new(istar$data, istar$config)
 lfqdata$factors() |> head()
 #> # A tibble: 6 × 3
@@ -134,12 +142,12 @@ We $`\log_2`$ transform the intensities, scale them robustly, and
 aggregate the peptides to proteins with Tukey’s median polish.
 
 ``` r
-lfqdata <- lfqdata$get_Transformer()$log2()$robscale()$lfq
-lfqprot <- lfqdata$get_Aggregator()$aggregate()
+lfqdata <- transform_lfqdata(lfqdata, "robscale")
+lfqprot <- lfqdata$get_aggregator()$aggregate()
 ```
 
 ``` r
-lfqprot$get_Plotter()$intensity_distribution_density()
+lfqprot$get_plotter()$intensity_distribution_density()
 ```
 
 ![Distribution of the normalized protein intensities per
@@ -160,20 +168,20 @@ contrasts <- c(
 )
 fa <- build_contrast_analysis(lfqprot, "~ group_", contrasts, method = "lm_impute")
 res <- fa$get_contrasts()
-head(res[, c("protein_Id", "contrast", "diff", "p.value", "FDR")])
+head(res[, c("protein_Id", "contrast", "estimate", "p.value", "FDR")])
 #> # A tibble: 6 × 5
-#>   protein_Id  contrast     diff    p.value       FDR
-#>   <chr>       <chr>       <dbl>      <dbl>     <dbl>
-#> 1 0EfVhX~3967 A_vs_Ctrl  0.199  0.000123   0.000397 
-#> 2 0m5WN4~6025 A_vs_Ctrl  0.178  0.0000160  0.0000726
-#> 3 0YSKpy~2865 A_vs_Ctrl -0.175  0.00277    0.00554  
-#> 4 3QLHfm~8938 A_vs_Ctrl  0.214  0.00456    0.00807  
-#> 5 3QYop0~7543 A_vs_Ctrl -0.221  0.00000298 0.0000179
-#> 6 76k03k~7094 A_vs_Ctrl -0.0822 0.00980    0.0156
+#>   protein_Id  contrast  estimate     p.value        FDR
+#>   <chr>       <chr>        <dbl>       <dbl>      <dbl>
+#> 1 0EfVhX~3967 A_vs_Ctrl     3.11 0.0000944   0.000305  
+#> 2 0m5WN4~6025 A_vs_Ctrl     2.26 0.0000124   0.0000459 
+#> 3 0YSKpy~2865 A_vs_Ctrl    -2.11 0.00577     0.00945   
+#> 4 3QLHfm~8938 A_vs_Ctrl     3.45 0.00243     0.00458   
+#> 5 3QYop0~7543 A_vs_Ctrl    -4.01 0.000000126 0.00000126
+#> 6 76k03k~7094 A_vs_Ctrl    -1.60 0.00309     0.00551
 ```
 
 ``` r
-fa$get_Plotter()$volcano()$FDR
+fa$get_plotter()$volcano()$FDR
 ```
 
 ![Volcano plot of the two
@@ -223,18 +231,18 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] prolfqua_0.99.14 BiocStyle_2.40.0
+#> [1] prolfqua_1.1.2   BiocStyle_2.40.0
 #> 
 #> loaded via a namespace (and not attached):
-#>  [1] gtable_0.3.6        xfun_0.62           bslib_0.12.0       
-#>  [4] ggplot2_4.0.4       htmlwidgets_1.6.4   ggrepel_0.9.8      
+#>  [1] gtable_0.3.6        xfun_0.63           bslib_0.12.0       
+#>  [4] ggplot2_4.0.5       htmlwidgets_1.6.4   ggrepel_0.9.8      
 #>  [7] vctrs_0.7.3         tools_4.6.2         crosstalk_1.2.2    
 #> [10] generics_0.1.4      tibble_3.3.1        pkgconfig_2.0.3    
-#> [13] data.table_1.18.6.1 RColorBrewer_1.1-3  S7_1.0.0           
+#> [13] data.table_1.18.6.1 RColorBrewer_1.1-3  S7_1.0.1           
 #> [16] desc_1.4.3          lifecycle_1.0.5     compiler_4.6.2     
-#> [19] farver_2.1.2        stringr_1.6.0       textshaping_1.0.5  
+#> [19] farver_2.1.2        stringr_1.6.0       textshaping_1.1.0  
 #> [22] progress_1.2.3      statmod_1.5.2       httpuv_1.6.17      
-#> [25] htmltools_0.5.9     sass_0.4.10         yaml_2.3.12        
+#> [25] htmltools_0.5.9     sass_0.5.0          yaml_2.3.12        
 #> [28] plotly_4.12.1       pillar_1.11.1       pkgdown_2.2.1      
 #> [31] later_1.4.8         crayon_1.5.3        jquerylib_0.1.4    
 #> [34] tidyr_1.3.2         MASS_7.3-66         cachem_1.1.0       
@@ -245,14 +253,28 @@ sessionInfo()
 #> [49] magrittr_2.0.5      utf8_1.2.6          withr_3.0.3        
 #> [52] prettyunits_1.2.0   scales_1.4.0        promises_1.5.0     
 #> [55] rmarkdown_2.32      httr_1.4.9          otel_0.3.0         
-#> [58] ragg_1.5.2          hms_1.1.4           shiny_1.14.0       
+#> [58] ragg_1.5.2          hms_1.1.4           shiny_1.15.0       
 #> [61] evaluate_1.0.5      knitr_1.52          viridisLite_0.4.3  
 #> [64] rlang_1.3.0         Rcpp_1.1.2          xtable_1.8-8       
 #> [67] glue_1.8.1          BiocManager_1.30.27 jsonlite_2.0.0     
-#> [70] R6_2.6.1            systemfonts_1.3.3   fs_2.1.0
+#> [70] R6_2.6.1            systemfonts_1.3.5   fs_2.1.0
 ```
 
 ## References
+
+Goeminne, Ludger JE, Kris Gevaert, and Lieven Clement. 2016.
+“Peptide-Level Robust Ridge Regression Improves Estimation, Sensitivity,
+and Specificity in Data-Dependent Quantitative Label-Free Shotgun
+Proteomics.” *Molecular & Cellular Proteomics* 15 (2): 657–68.
+
+Smyth, Gordon K. 2004. “Linear Models and Empirical Bayes Methods for
+Assessing Differential Expression in Microarray Experiments.”
+*Statistical Applications in Genetics and Molecular Biology* 3 (1):
+1–25.
+
+Suomi, Tomi, and Laura L Elo. 2017. “Enhanced Differential Expression
+Statistics for Data-Independent Acquisition Proteomics.” *Scientific
+Reports* 7: 5869.
 
 Wolski, Witold E., Paolo Nanni, Jonas Grossmann, Maria d’Errico, Ralph
 Schlapbach, and Christian Panse. 2023. “prolfqua: A Comprehensive

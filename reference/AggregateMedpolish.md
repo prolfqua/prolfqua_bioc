@@ -1,4 +1,4 @@
-# AggregateMedpolish
+# Aggregate peptide intensities by median polish
 
 Aggregates peptide intensities to protein level using median polish.
 Works best with variance-stabilized (log-transformed) intensities.
@@ -11,24 +11,39 @@ An R6 class generator.
 
 Other LFQData:
 [`AggregateLimpa`](https://fgcz.github.io/prolfqua/reference/AggregateLimpa.md),
-[`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md),
+[`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md),
 [`AggregateTopN`](https://fgcz.github.io/prolfqua/reference/AggregateTopN.md),
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md),
 [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md),
 [`LFQDataPlotter`](https://fgcz.github.io/prolfqua/reference/LFQDataPlotter.md),
 [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md),
 [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md),
-[`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md),
-[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+[`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md),
+[`plot.LFQData()`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md),
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md),
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
 
 ## Super class
 
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md)
 -\> `AggregateMedpolish`
 
+## Public fields
+
+- `control`:
+
+  convergence controls of
+  [`stats::medpolish`](https://rdrr.io/r/stats/medpolish.html):
+  `maxiter` (default 10) and `eps` (default 0.01; the polish stops when
+  the sum of absolute residuals changes by less than `eps` times that
+  sum)
+
 ## Methods
 
 ### Public methods
+
+- [`AggregateMedpolish$new()`](#method-AggregateMedpolish-initialize)
 
 - [`AggregateMedpolish$aggregate()`](#method-AggregateMedpolish-aggregate)
 
@@ -36,9 +51,36 @@ Other LFQData:
 
 Inherited methods
 
-- [`AggregatorBase$initialize()`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.html#method-initialize)
 - [`AggregatorBase$plot()`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.html#method-plot)
 - [`AggregatorBase$write_plots()`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.html#method-write_plots)
+
+------------------------------------------------------------------------
+
+### `AggregateMedpolish$new()`
+
+initialize
+
+#### Usage
+
+    AggregateMedpolish$new(lfq, prefix = "protein", control = list())
+
+#### Arguments
+
+- `lfq`:
+
+  LFQData
+
+- `prefix`:
+
+  default protein
+
+- `control`:
+
+  named list merged over the defaults; convergence controls of
+  [`stats::medpolish`](https://rdrr.io/r/stats/medpolish.html):
+  `maxiter` (default 10) and `eps` (default 0.01; the polish stops when
+  the sum of absolute residuals changes by less than `eps` times that
+  sum)
 
 ------------------------------------------------------------------------
 
@@ -73,20 +115,18 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- prolfqua::sim_lfq_data_peptide_config()
+istar <- prolfqua::sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 data <- istar$data |> dplyr::filter(protein_Id %in% sample(protein_Id, 100))
 lfqdata <- LFQData$new(data, istar$config)
-lfqTrans <- lfqdata$clone()$get_Transformer()$log2()$robscale()$lfq
-#> Column added : log2_abundance
+lfqTrans <- transform_lfqdata(lfqdata$clone(), "robscale")
 
-agg <- AggregateMedpolish$new(lfqTrans, "protein")
+agg <- lfqTrans$get_aggregator("medpolish", prefix = "protein")
 agg$aggregate()
 p <- agg$plot()
 p$plots[[1]]
-#> Warning: Removed 7 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 4 rows containing missing values or values outside the scale range
-#> (`geom_line()`).
 
 ```

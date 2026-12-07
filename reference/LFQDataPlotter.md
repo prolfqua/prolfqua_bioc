@@ -1,6 +1,12 @@
-# LFQDataPlotter —- Create various visualization of the LFQdata
+# Plot LFQData
 
-LFQDataPlotter —- Create various visualization of the LFQdata
+Plots of an
+[LFQData](https://fgcz.github.io/prolfqua/reference/LFQData.md) object:
+intensity distributions, boxplots per protein, heatmaps of intensities,
+correlations and missing values, PCA, pairs plots and UpSet plots of
+missingness. Obtained with `LFQData$get_plotter()`; the `write_*`
+methods write per-protein plots to PDF files. Create various
+visualization of the LFQData
 
 ## Value
 
@@ -8,21 +14,20 @@ An R6 class generator.
 
 ## See also
 
-[`plot_heatmap_cor`](https://fgcz.github.io/prolfqua/reference/plot_heatmap_cor.md)
-
-[`plot_pca`](https://fgcz.github.io/prolfqua/reference/plot_pca.md)
-
 Other LFQData:
 [`AggregateLimpa`](https://fgcz.github.io/prolfqua/reference/AggregateLimpa.md),
+[`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md),
 [`AggregateMedpolish`](https://fgcz.github.io/prolfqua/reference/AggregateMedpolish.md),
-[`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md),
 [`AggregateTopN`](https://fgcz.github.io/prolfqua/reference/AggregateTopN.md),
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md),
 [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md),
 [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md),
 [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md),
-[`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md),
-[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+[`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md),
+[`plot.LFQData()`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md),
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md),
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
 
 ## Public fields
 
@@ -52,7 +57,7 @@ Other LFQData:
 
 - [`LFQDataPlotter$boxplots()`](#method-LFQDataPlotter-boxplots)
 
-- [`LFQDataPlotter$missigness_histogram()`](#method-LFQDataPlotter-missigness_histogram)
+- [`LFQDataPlotter$missingness_histogram()`](#method-LFQDataPlotter-missingness_histogram)
 
 - [`LFQDataPlotter$na_heatmap()`](#method-LFQDataPlotter-na_heatmap)
 
@@ -86,7 +91,8 @@ create LFQDataPlotter
 
 - `lfqdata`:
 
-  LFQData
+  [LFQData](https://fgcz.github.io/prolfqua/reference/LFQData.md) object
+  with the data and its configuration
 
 - `prefix`:
 
@@ -149,7 +155,8 @@ difference in the expression in the samples. Without the z-scoring, the
 proteins would group according to their abundance, e.g., high abundant
 proteins would be one cluster.
 
-Only the `top_n` most variable features are shown. Row clustering uses
+By default only the `n_most_variable` most variable features are shown
+and the rows are clustered. Row clustering uses
 [`stats::hclust`](https://rdrr.io/r/stats/hclust.html), which errors
 above 65536 features, so the rows are ranked by their variability
 statistic (CV for untransformed data, sd for transformed data; see
@@ -158,6 +165,12 @@ and the most variable are kept. This keeps the heatmap feasible and
 legible for peptide-list / entrapment searches with tens of thousands of
 features.
 
+With `row_order`, the heatmap shows exactly these features in this
+order, without clustering. Use it to compare two states of the same data
+row by row, e.g. before and after imputation: imputation changes the
+per-feature sd, so the most variable set and the clustering would differ
+between the two heatmaps.
+
 #### Usage
 
     LFQDataPlotter$heatmap(
@@ -165,7 +178,9 @@ features.
       rownames = FALSE,
       max_rownames_chars = 60,
       max_sample_label_chars = 20,
-      top_n = 1000
+      n_most_variable = 1000,
+      row_order = NULL,
+      top_n
     )
 
 #### Arguments
@@ -188,10 +203,20 @@ features.
   maximum displayed sample label length. Labels keep their suffix
   because sample prefixes are often shared.
 
+- `n_most_variable`:
+
+  keep the `n_most_variable` most variable features (default 1000);
+  `NULL` or `Inf` keeps all features. Not together with `row_order`.
+
+- `row_order`:
+
+  feature IDs (rownames of `LFQData$data_wide()`) to show, in this
+  order, without row clustering; default `NULL` selects and clusters the
+  most variable features.
+
 - `top_n`:
 
-  keep the `top_n` most variable features (default 1000); `NULL` or
-  `Inf` keeps all features.
+  deprecated, use `n_most_variable`
 
 #### Returns
 
@@ -208,7 +233,7 @@ euclidean distance is used to compute the distances.
 
 #### Usage
 
-    LFQDataPlotter$heatmap_cor(max_sample_label_chars = 20)
+    LFQDataPlotter$heatmap_cor(max_sample_label_chars = 20, method = "pearson")
 
 #### Arguments
 
@@ -216,6 +241,13 @@ euclidean distance is used to compute the distances.
 
   maximum displayed sample label length. Labels keep their suffix
   because sample prefixes are often shared.
+
+- `method`:
+
+  correlation method: `"pearson"` (default), `"spearman"` or `"kendall"`
+  for [`stats::cor()`](https://rdrr.io/r/stats/cor.html) on pairwise
+  complete observations, or a function of the matrix returning a
+  sample-by-sample correlation matrix
 
 #### Returns
 
@@ -301,13 +333,13 @@ tibble with column boxplots containing ggplot objects
 
 ------------------------------------------------------------------------
 
-### `LFQDataPlotter$missigness_histogram()`
+### `LFQDataPlotter$missingness_histogram()`
 
 histogram of intensities given number of missing in conditions
 
 #### Usage
 
-    LFQDataPlotter$missigness_histogram()
+    LFQDataPlotter$missingness_histogram()
 
 #### Returns
 
@@ -383,7 +415,8 @@ pairsplot of intensities
 
 - `max`:
 
-  maximal number of samples to show
+  maximal number of samples to show; with more samples, `max` evenly
+  spaced samples are shown
 
 #### Returns
 
@@ -397,7 +430,16 @@ plot of sample correlations
 
 #### Usage
 
-    LFQDataPlotter$sample_correlation()
+    LFQDataPlotter$sample_correlation(method = "pearson")
+
+#### Arguments
+
+- `method`:
+
+  correlation method: `"pearson"` (default), `"spearman"` or `"kendall"`
+  for [`stats::cor()`](https://rdrr.io/r/stats/cor.html) on pairwise
+  complete observations, or a function of the matrix returning a
+  sample-by-sample correlation matrix
 
 #### Returns
 
@@ -435,7 +477,8 @@ write boxplots to file
 
 - `filename`:
 
-  file to write into
+  file name; one ending in `.pdf` is used as given, otherwise
+  `boxplot.pdf` is appended (default: the plotter prefix)
 
 - `width`:
 
@@ -471,7 +514,7 @@ write figure to pdf
 
 - `fig_name`:
 
-  name of figure (no extension)
+  name of figure; `.pdf` is appended unless it ends in `.pdf`
 
 - `width`:
 
@@ -504,23 +547,26 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- sim_lfq_data_peptide_config()
+istar <- sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 
 lfqdata <- LFQData$new(
  istar$data,
  istar$config)
-lfqplotter <- lfqdata$get_Plotter()
+lfqplotter <- lfqdata$get_plotter()
 
 stopifnot(methods::is(lfqplotter$heatmap(), "Heatmap"))
 stopifnot(methods::is(lfqplotter$heatmap_cor(), "Heatmap"))
 stopifnot("ggplot" %in% class(lfqplotter$pca()))
-#> PCA: removed 16 of 28 features with missing values. To keep all features, impute missing values first, e.g. AggregateLimpa$new(lfqdata, impute_only = TRUE)$aggregate().
+#> PCA: removed 16 of 28 features with missing values. To keep all features, impute missing values first, e.g. lfqdata$get_aggregator('limpa', impute_only = TRUE)$aggregate().
 stopifnot("plotly" %in%  class(lfqplotter$pca_plotly()))
-#> PCA: removed 16 of 28 features with missing values. To keep all features, impute missing values first, e.g. AggregateLimpa$new(lfqdata, impute_only = TRUE)$aggregate().
+#> PCA: removed 16 of 28 features with missing values. To keep all features, impute missing values first, e.g. lfqdata$get_aggregator('limpa', impute_only = TRUE)$aggregate().
 tmp <- lfqplotter$boxplots()
 stopifnot("ggplot" %in%  class(tmp$boxplot[[1]]))
-stopifnot("ggplot" %in% class(lfqplotter$missigness_histogram()))
+stopifnot("ggplot" %in% class(lfqplotter$missingness_histogram()))
 
 stopifnot(methods::is(lfqplotter$na_heatmap(), "Heatmap"))
 class(lfqplotter$intensity_distribution_density())
@@ -535,19 +581,4 @@ stopifnot(class(lfqplotter$sample_correlation()) == "list")
 
 stopifnot(methods::is(lfqplotter$raster(), "Heatmap"))
 stopifnot("upset" == class(lfqplotter$upset_missing()))
-#> Warning: `aes_string()` was deprecated in ggplot2 3.0.0.
-#> ℹ Please use tidy evaluation idioms with `aes()`.
-#> ℹ See also `vignette("ggplot2-in-packages")` for more information.
-#> ℹ The deprecated feature was likely used in the UpSetR package.
-#>   Please report the issue at <https://github.com/hms-dbmi/UpSetR/issues>.
-#> Warning: Using `size` aesthetic for lines was deprecated in ggplot2 3.4.0.
-#> ℹ Please use `linewidth` instead.
-#> ℹ The deprecated feature was likely used in the UpSetR package.
-#>   Please report the issue at <https://github.com/hms-dbmi/UpSetR/issues>.
-#> Warning: The `size` argument of `element_line()` is deprecated as of ggplot2 3.4.0.
-#> ℹ Please use the `linewidth` argument instead.
-#> ℹ The deprecated feature was likely used in the UpSetR package.
-#>   Please report the issue at <https://github.com/hms-dbmi/UpSetR/issues>.
-wide <- lfqdata$data_wide(as.matrix = TRUE)
-stopifnot(class(prolfqua::plot_sample_correlation(wide$data)) == "list")
 ```

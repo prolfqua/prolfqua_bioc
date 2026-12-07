@@ -69,16 +69,15 @@ autoload is disabled.
 ### Core Data Flow
 
     Raw Data + AnalysisConfiguration → LFQData
-        ├── get_Transformer() → LFQDataTransformer  (log2, robscale, normalize)
-        ├── get_Aggregator()  → LFQDataAggregator   (peptide → protein rollup)
-        ├── get_Stats()       → LFQDataStats         (CV, variance per group)
-        ├── get_Plotter()     → LFQDataPlotter       (heatmaps, PCA, boxplots)
-        ├── get_Summariser()  → LFQDataSummariser    (missingness, hierarchy counts)
-        └── get_Imputer()     → LFQDataImp           (missing value imputation)
+        ├── transform_lfqdata() → LFQData          (log2, robscale, vsn, normalize)
+        ├── get_aggregator()  → LFQDataAggregator   (peptide → protein rollup)
+        ├── get_stats()       → LFQDataStats         (CV, variance per group)
+        ├── get_plotter()     → LFQDataPlotter       (heatmaps, PCA, boxplots)
+        └── get_summariser()  → LFQDataSummariser    (missingness, hierarchy counts)
 
     LFQData → build_contrast_analysis(lfqdata, modelstr, contrasts, method)
         └── Returns a Facade with uniform API:
-            $get_contrasts(), $get_missing(), $get_Plotter(), $to_wide()
+            $get_contrasts(), $get_missing(), $get_plotter(), $to_wide()
 
 ### Facade Pattern (`ContrastsFacades.R`, `ContrastsChildToParentFacades.R`, `build_contrast_analysis.R`)
 
@@ -93,14 +92,14 @@ Facades split by input/output hierarchy shape —
 
 **`needs = "aggregated"`** — facade emits contrasts at the same
 hierarchy level as its input (protein → protein FC, or peptide/precursor
-→ peptide/precursor FC; `subject_Id == hierarchy_keys`). Lives in
+→ peptide/precursor FC; `feature_id == hierarchy_keys`). Lives in
 `R/ContrastsFacades.R`: `lm`, `rlm`, `rfit`, `lm_impute`, `rfit_impute`,
 `limma`, `limma_impute`, `limma_voom`, `limma_voom_impute`, `deqms`,
 `deqms_voom`, `firth`, `limpa`
 
 **`needs = "nested"`** — facade takes child-level input
 (peptide/precursor) and emits parent-level (protein) contrasts;
-`subject_Id` is a strict subset of `hierarchy_keys`. Lives in
+`feature_id` is a strict subset of `hierarchy_keys`. Lives in
 `R/ContrastsChildToParentFacades.R`: `lmer_nested`, `ropeca_nested`,
 `ropecaV2_nested`, `binomial_nested`, `binomial_firth_nested`,
 `hurdle_nested`, `limpa_nested`
@@ -111,7 +110,7 @@ analyses are nested-only.
 ### Weights & `nr_children`
 
 `config$nr_children` names the column tracking child-feature counts
-(e.g. peptides per protein). After `get_Aggregator()` rollup, each
+(e.g. peptides per protein). After `get_aggregator()` rollup, each
 protein×sample row gets its own count — **`nr_children` is
 sample-wise**. For peptide/precursor-level data it is typically 1.
 
@@ -138,35 +137,29 @@ aggregated data where the actual peptide count matters.
 
 ### Key Design Patterns
 
-**Decorator/Composition**: LFQData factory methods (`get_Transformer()`,
-`get_Plotter()`, etc.) return decorator objects that wrap the LFQData.
-Decorators hold a reference in their `lfq` field.
+**Decorator/Composition**: LFQData factory methods (`get_plotter()`,
+`get_summariser()`, etc.) return decorator objects that wrap the
+LFQData. Decorators hold a reference in their `lfq` field.
 
-**Method chaining**: Transformer methods return `self` for chaining,
-access result via `$lfq`:
-
-``` r
-lfqdata <- lfqdata$get_Transformer()$log2()$robscale()$lfq
-```
+**Naming**: functions, methods, arguments and result columns are
+snake_case (broom names such as `estimate`, `std.error`, `p.value`,
+`term`; `FDR` kept); only R6 class names are UpperCamelCase. The entity
+column is `feature_id`. `modelstr` is always the right-hand side
+(`"~ group_"`).
 
 **Strategy pattern for models**: **Strategy R6 classes for models**:
 `StrategyLM`, `StrategyRLM`, `StrategyLmer`, `StrategyLogistf` — each
 with `model_fun`, `isSingular`, `contrast_fun`, `df_residual`, `sigma`
-methods. Wrapper functions
-[`strategy_lm()`](https://fgcz.github.io/prolfqua/reference/strategy.md),
-[`strategy_rlm()`](https://fgcz.github.io/prolfqua/reference/strategy.md),
-[`strategy_lmer()`](https://fgcz.github.io/prolfqua/reference/strategy.md),
-[`strategy_logistf()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-create instances.
-[`strategy_limma()`](https://fgcz.github.io/prolfqua/reference/strategy_limma.md)
-returns a plain list (formula, trend, robust, weights) consumed by
-[`build_model_limma()`](https://fgcz.github.io/prolfqua/reference/build_model_limma.md).
+methods. Wrapper functions `strategy_lm()`, `strategy_rlm()`,
+`strategy_lmer()`, `strategy_logistf()` create instances.
+`strategy_limma()` returns a plain list (formula, trend, robust,
+weights) consumed by `build_model_limma()`.
 
 **Config immutability**: AnalysisConfiguration is always deep-cloned
 when passed to new LFQData instances. Never modify config in-place on an
 existing LFQData.
 
-### R6 Classes (22 classes across R/)
+### R6 Classes (62 R6 generators across R/; the main ones)
 
 | Category | Classes | Files |
 |----|----|----|
@@ -200,7 +193,7 @@ downstream packages.
   entry point, returns a Facade (in build_contrast_analysis.R)
 - `setup_analysis(data, config)` — prepare data for analysis (in
   tidyMS_data_setup.R)
-- `build_model(data, strategy, subject_Id)` — fit per-protein models (in
+- `build_model(lfqdata, modelstr, method)` — fit per-protein models (in
   tidyMS_build_model.R)
 - `build_model_impute(lfqdata, strategy)` — fit with LOD imputation +
   borrowed covariance for missing groups (in tidyMS_build_model.R)
@@ -208,13 +201,10 @@ downstream packages.
   ContrastsLimma.R)
 - `StrategyLM`, `StrategyRLM`, `StrategyLmer` R6 classes +
   `strategy_lm/rlm/lmer()` wrappers (tidyMS_R6_Modelling.R);
-  `StrategyLogistf` +
-  [`strategy_logistf()`](https://fgcz.github.io/prolfqua/reference/strategy.md)
-  (logistf.R)
-- [`strategy_limma()`](https://fgcz.github.io/prolfqua/reference/strategy_limma.md)
-  — limma matrix model strategy (in ContrastsLimma.R)
-- [`sim_lfq_data_peptide_config()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data_peptide_config.md)
-  — simulate test data (in simulate_LFQ_data.R)
+  `StrategyLogistf` + `strategy_logistf()` (logistf.R)
+- `strategy_limma()` — limma matrix model strategy (in ContrastsLimma.R)
+- `sim_lfq_data_peptide_config()` — simulate test data (in
+  simulate_LFQ_data.R)
 
 ### File Naming Convention
 
@@ -244,8 +234,8 @@ downstream packages.
 - **When fixing a bug, first add a test that reproduces it**, then fix.
   This ensures regressions are caught.
 
-11 test files in `tests/testthat/`: - `test-LFQData.R` — Core data
-container and decorators - `test-Model.R` — Model fitting and
+60 test files in `tests/testthat/`; the main ones: - `test-LFQData.R` —
+Core data container and decorators - `test-Model.R` — Model fitting and
 coefficient extraction - `test-Contrasts.R` — Contrast computation (Wald
 test path) - `test-ContrastsFacades.R` — All facade classes and
 [`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md) -
@@ -253,7 +243,7 @@ test path) - `test-ContrastsFacades.R` — All facade classes and
 merge, 2-factor) - `test-ContrastsModeratedDEqMS.R` — DEqMS moderation
 and facade - `test-ContrastsPlotter.R` — Contrast visualization -
 `test-ImputeModel.R` — LOD imputation with borrowed covariance -
-`test-plotting_functions.R` — Low-level plots -
+`test-tidyMS_plotting.R` — Low-level plots -
 `test-tidyconfig_functions.R` — Configuration and utilities -
 `test-tidyMS_contrasts.R` — `linfct_matrix_contrasts` and
 `contrasts_linfct` edge cases

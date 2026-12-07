@@ -1,6 +1,11 @@
 # Base class for all Contrasts classes
 
-Base class for all Contrasts classes
+Defines the methods every contrast class provides. Subclasses implement
+`get_contrasts()`; the shared methods (`get_plotter()`, `to_wide()`,
+`get_rank()`, `get_ora()`, `filter_significant()`, `get_missing()`)
+build on it, so they behave the same for every modelling backend.
+Contrast objects are usually obtained from
+[`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md).
 
 ## Value
 
@@ -24,6 +29,8 @@ An R6 class generator.
 - [`ContrastsInterface$get_contrast_sides()`](#method-ContrastsInterface-get_contrast_sides)
 
 - [`ContrastsInterface$get_contrasts()`](#method-ContrastsInterface-get_contrasts)
+
+- [`ContrastsInterface$get_plotter()`](#method-ContrastsInterface-get_plotter)
 
 - [`ContrastsInterface$get_Plotter()`](#method-ContrastsInterface-get_Plotter)
 
@@ -86,7 +93,7 @@ get table with contrast results (similar to limma topTable function)
 
 ------------------------------------------------------------------------
 
-### `ContrastsInterface$get_Plotter()`
+### `ContrastsInterface$get_plotter()`
 
 return
 [`ContrastsPlotter`](https://fgcz.github.io/prolfqua/reference/ContrastsPlotter.md)
@@ -94,7 +101,7 @@ for the contrast results
 
 #### Usage
 
-    ContrastsInterface$get_Plotter(fc_threshold = 1, fdr_threshold = 0.1)
+    ContrastsInterface$get_plotter(fc_threshold = 1, fdr_threshold = 0.1)
 
 #### Arguments
 
@@ -112,6 +119,23 @@ for the contrast results
 
 ------------------------------------------------------------------------
 
+### `ContrastsInterface$get_Plotter()`
+
+deprecated, use `get_plotter()`
+
+#### Usage
+
+    ContrastsInterface$get_Plotter(...)
+
+#### Arguments
+
+- `...`:
+
+  arguments of `get_plotter()`, whose defaults differ between contrast
+  classes
+
+------------------------------------------------------------------------
+
 ### `ContrastsInterface$to_wide()`
 
 convert contrast results to wide format
@@ -124,7 +148,7 @@ convert contrast results to wide format
 
 - `columns`:
 
-  value columns to spread next to `diff`
+  value columns to spread next to `estimate`
 
 #### Returns
 
@@ -134,7 +158,7 @@ data.frame
 
 ### `ContrastsInterface$get_missing()`
 
-get protein × contrast pairs that could not be estimated. Returns a
+get protein x contrast pairs that could not be estimated. Returns a
 data.frame with hierarchy columns and contrast, or 0 rows.
 
 #### Usage
@@ -165,13 +189,13 @@ column itself.
 
 #### Returns
 
-data.frame with subject id, contrast, and score columns.
+data.frame with feature id, contrast, and score columns.
 
 ------------------------------------------------------------------------
 
 ### `ContrastsInterface$get_ora()`
 
-get ORA input table — features passing the FDR and absolute effect-size
+get ORA input table - features passing the FDR and absolute effect-size
 threshold in the requested direction.
 
 #### Usage
@@ -231,20 +255,24 @@ filtered contrast data.frame.
 
 ### `ContrastsInterface$contrast_summary_table()`
 
-Per-subject summary table for downstream report grobs. Returns a small
+Per-feature summary table for downstream report grobs. Returns a small
 data.frame with canonical column names `contrast`, `effect`, `score`,
 `fdr` regardless of backend.
 
 #### Usage
 
-    ContrastsInterface$contrast_summary_table(rounded = TRUE)
+    ContrastsInterface$contrast_summary_table(rounded = TRUE, digits = 3)
 
 #### Arguments
 
 - `rounded`:
 
-  if TRUE round numeric columns to 3 significant digits (matches the
-  prolfquapp report convention)
+  if TRUE round numeric columns to `digits` significant digits
+
+- `digits`:
+
+  significant digits when `rounded` (default 3, the prolfquapp report
+  convention)
 
 ------------------------------------------------------------------------
 
@@ -288,25 +316,22 @@ The objects of this class are cloneable with this method.
 
 ``` r
 int <- ContrastsInterface$new()
-testthat::expect_error(int$get_contrast_sides())
-testthat::expect_error(int$get_contrasts())
-testthat::expect_error(int$get_missing())
-# get_Plotter / to_wide / get_rank / get_ora / filter_significant call get_contrasts()
+# get_plotter / to_wide / get_rank / get_ora / filter_significant call get_contrasts()
 # internally, which is not implemented on the bare interface, so they surface that error.
-testthat::expect_error(int$get_Plotter())
-testthat::expect_error(int$to_wide())
-testthat::expect_error(int$get_rank())
-testthat::expect_error(int$get_ora())
-testthat::expect_error(int$filter_significant())
+abstract <- c("get_contrast_sides", "get_contrasts", "get_missing", "get_plotter", "to_wide",
+  "get_rank", "get_ora", "filter_significant")
+for (m in abstract) {
+  stopifnot(inherits(try(int[[m]](), silent = TRUE), "try-error"))
+}
 identical(int$extra_artifacts(), list())
 #> [1] TRUE
 int$column_description()
 #>                                 column_name
-#> modelName                         modelName
+#> model_name                       model_name
 #> estimate_type                 estimate_type
 #> contrast                           contrast
-#> avgAbd                               avgAbd
-#> diff                                   diff
+#> avg_abundance                 avg_abundance
+#> estimate                           estimate
 #> FDR                                     FDR
 #> statistic                         statistic
 #> std.error                         std.error
@@ -318,11 +343,11 @@ int$column_description()
 #> conf.high                         conf.high
 #> sigma                                 sigma
 #>                                                                                                        description
-#> modelName                                      selected analysis method / facade key (e.g. lm, rfit, limma_impute)
+#> model_name                                     selected analysis method / facade key (e.g. lm, rfit, limma_impute)
 #> estimate_type                            how the estimate was produced: observed, lod_imputed, or missing_fallback
 #> contrast                                                                  name of difference e.g. group1_vs_group2
-#> avgAbd                                                              mean abundance value of protein in all samples
-#> diff                                                                                   difference among conditions
+#> avg_abundance                                                       mean abundance value of protein in all samples
+#> estimate                                                                               difference among conditions
 #> FDR                                                                                           false discovery rate
 #> statistic                                                                                             t-statistics
 #> std.error                                                                                           standard error

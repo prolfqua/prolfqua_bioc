@@ -4,9 +4,12 @@
 
 `LFQData` holds the measurements and their configuration. Its
 `response()` method gives the name of the intensity column used by
-downstream operations. `get_Transformer()` creates a transformer with
-its own copy of the data. Transformation methods return the transformer
-for chaining, and `$lfq` retrieves the result.
+downstream operations.
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md)
+normalizes the response and
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
+applies any function to it; both return a new `LFQData` and leave their
+input unchanged.
 
 This example uses protein-level data from three samples. The two
 standards, `StdA` and `StdB`, each have a constant amount across
@@ -33,7 +36,7 @@ cfg$factors <- list(condition = "condition")
 cfg$set_response("intensity")
 lfq <- LFQData$new(quant, cfg, setup = TRUE)
 
-logged <- lfq$get_Transformer()$log2()$lfq
+logged <- transform_lfqdata(lfq, "log2")
 logged$response()
 #> [1] "log2_intensity"
 head(logged$data_long()[c("protein_Id", "sampleName", lfq$response(), logged$response())])
@@ -48,43 +51,44 @@ head(logged$data_long()[c("protein_Id", "sampleName", lfq$response(), logged$res
 #> 6 Target     S2              1024             10
 ```
 
-[`log2()`](https://rdrr.io/r/base/Log.html) expects positive measured
-intensities and carries missing intensities through as `NA`. Convert
-zeros that encode non-detection to `NA` before logging. The
-`is_transformed()` flag records transformation status. Track the scale
-separately when using an operation that requires a particular scale.
+The log2 transformation expects positive measured intensities and
+carries missing intensities through as `NA`. Convert zeros that encode
+non-detection to `NA` before logging. The `is_transformed()` flag
+records transformation status. Track the scale separately when using an
+operation that requires a particular scale.
 
-| Method | Operation on the active response |
+| Call | Operation on the active response |
 |----|----|
-| [`log2()`](https://rdrr.io/r/base/Log.html) | Take the base-2 logarithm of each intensity. |
-| `intensity_array(.func)` | Apply a function such as `asinh` to the response vector. |
-| `intensity_matrix(.func)` | Apply a matrix function to features in rows and samples in columns. For example, `intensity_matrix(vsn::justvsn)` fits a variance-stabilizing transformation to raw intensities. |
-| `robscale()` | Centre each sample by its median and scale by its relative median absolute deviation. The default restores a common level based on the original medians. |
-| `robscale_subset(lfqsubset)` | Estimate the medians and median absolute deviations from a subset of features and apply them to the full data. |
+| `transform_lfqdata(lfq, "log2")` | Take the base-2 logarithm of each intensity; `"none"` does the same, without further normalization. |
+| `transform_lfqdata(lfq, "robscale")` | log2, then centre each sample by its median and scale by its relative median absolute deviation, restoring a common level based on the original medians. |
+| `transform_lfqdata(lfq, "robscale", reference = subset)` | As `"robscale"`, with the medians and median absolute deviations estimated from a subset of features. |
+| `transform_lfqdata(lfq, "vsn")` | Fit a variance-stabilizing transformation to the raw intensity matrix ([`vsn::justvsn()`](https://rdrr.io/pkg/vsn/man/justvsn.html)). |
+| `transform_lfqdata(lfq, "center_to_reference", reference = subset)` | Subtract the median of reference features per sample (see below). |
+| `transform_lfqdata(lfq, "subtract_offsets", offsets = offsets)` | Subtract one given log2 offset per sample (see below). |
+| `transform_response(lfq, fun)` | Apply a function such as `asinh` or `sqrt` to every intensity. |
 
 ## Calibrate against internal standards
 
 Internal standards are reference proteins measured in the same samples
 as the targets. Select proteins expected to have stable amounts across
-samples. `center_to_reference()` subtracts the median log2 intensity of
-the reference proteins from every feature in each sample. The median of
-the reference proteins is then zero in each sample with a usable
-reference. When all reference intensities for a sample are missing, its
-centred intensities are missing.
+samples. `transform_lfqdata(method = "center_to_reference")` subtracts
+the median log2 intensity of the reference proteins from every feature
+in each sample. The median of the reference proteins is then zero in
+each sample. When all reference intensities of a sample are missing, it
+stops and names the sample.
 
 ``` r
 reference_ids <- data.frame(protein_Id = c("StdA", "StdB"))
 reference <- logged$get_subset(reference_ids)
-calibrated_internal <- logged$get_Transformer()$center_to_reference(reference)$lfq
+calibrated_internal <- transform_lfqdata(logged, "center_to_reference", reference = reference)
 ```
 
 In prolfquapp, give the measured protein IDs in the DEA YAML under
 `processing_options$internal`. For a protein-level analysis,
 `transform: none` means a log2 transform without additional global
-normalization. With `internal` configured, prolfquapp computes a median
-from the finite log2 reference intensities per sample and calls
-`subtract_sample_offsets()`. If a sample has no finite reference
-intensity, it stops and lists the affected sample IDs.
+normalization. With `internal` configured, prolfquapp centres the data
+with `transform_lfqdata(method = "center_to_reference")`, which stops
+and lists the sample IDs without a finite reference intensity.
 
 ``` yaml
 processing_options:
@@ -99,12 +103,13 @@ transformed peptide data before that protein-level centring.
 
 ## Apply offsets from external calibrants
 
-Use `subtract_sample_offsets()` when the correction comes from
-measurements outside the LFQ table. Supply one finite log2 offset per
-sample, named by the configured sample ID. For example, suppose an
-external calibrant has a reference signal of 128, and you have matched
-one calibrant measurement to each sample. Divide each measured signal by
-128 to obtain the fold change in response, then take its log2.
+Use `transform_lfqdata(method = "subtract_offsets")` when the correction
+comes from measurements outside the LFQ table. Supply one finite log2
+offset per sample, named by the configured sample ID. For example,
+suppose an external calibrant has a reference signal of 128, and you
+have matched one calibrant measurement to each sample. Divide each
+measured signal by 128 to obtain the fold change in response, then take
+its log2.
 
 ``` r
 external <- data.frame(
@@ -116,14 +121,14 @@ offsets
 #> S3 S1 S2 
 #> -1  0  1
 
-calibrated_external <- logged$get_Transformer()$subtract_sample_offsets(offsets)$lfq
+calibrated_external <- transform_lfqdata(logged, "subtract_offsets", offsets = offsets)
 ```
 
 The order of the calibrant rows can differ from the order in the LFQ
-table. The method matches by sample ID and rejects missing, duplicate or
-unknown IDs. The caller is responsible for establishing that the
-external measurement tracks a multiplicative effect shared by the
-features in that sample.
+table. The offsets are matched by sample ID; missing, duplicate or
+unknown IDs are rejected. The caller is responsible for establishing
+that the external measurement tracks a multiplicative effect shared by
+the features in that sample.
 
 If the log2 intensity is $`y`$ and the offset is $`d`$, the calibrated
 intensity is $`y - d`$. On the original scale this divides the
@@ -167,6 +172,96 @@ offsets are anchored to the calibrant’s reference signal of 128. The
 example treats them as two estimates of the same sample effect, so it
 applies each to a separate copy of the logged data.
 
+## Check a normalization
+
+Two checks compare normalizations on the same data.
+[`summarize_variance_explained()`](https://fgcz.github.io/prolfqua/reference/summarize_variance_explained.md)
+fits the model per feature and reports how much of the variance the
+factors explain;
+[`pooled_variance_explained()`](https://fgcz.github.io/prolfqua/reference/pooled_variance_explained.md)
+pools it over features.
+[`null_split_check()`](https://fgcz.github.io/prolfqua/reference/null_split_check.md)
+splits the samples of each group at random into two pseudo-groups and
+tests one against the other. No feature differs between pseudo-groups,
+so a calibrated pipeline gives about 5% of p-values below 0.05, no
+feature with FDR \< 0.05, and a small Kolmogorov-Smirnov distance
+(`ks_D`) of the p-values from the uniform distribution.
+
+The simulated data have 200 proteins in three groups of six samples.
+Each sample gets a random shift on the log2 scale, as from unequal
+loading.
+
+``` r
+sim <- sim_lfq_data(n_proteins = 200, n_per_group = 6, with_missing = FALSE, seed = 1)
+shifted <- sim$data
+sample_ids <- unique(shifted$sampleName)
+set.seed(2)
+shift <- setNames(rnorm(length(sample_ids), sd = 1), sample_ids)
+shifted$abundance <- 2^(shifted$abundance + unname(shift[shifted$sampleName]))
+raw <- LFQData$new(shifted, sim$config)
+raw$is_transformed(FALSE) # back on the intensity scale
+
+normalized <- list(
+  log2 = transform_lfqdata(raw, "log2"),
+  robscale = transform_lfqdata(raw, "robscale")
+)
+```
+
+The share of variance explained by the groups rises when `robscale`
+removes the sample shifts:
+
+``` r
+pooled <- lapply(normalized, function(x) pooled_variance_explained(summarize_variance_explained(x)))
+knitr::kable(
+  data.frame(
+    normalization = names(pooled),
+    group_eta2 = vapply(pooled, function(p) p$eta2[p$term == "group_"], numeric(1))
+  ),
+  digits = 3,
+  row.names = FALSE,
+  caption = "Share of variance explained by the groups, pooled over proteins."
+)
+```
+
+| normalization | group_eta2 |
+|:--------------|-----------:|
+| log2          |      0.457 |
+| robscale      |      0.536 |
+
+Share of variance explained by the groups, pooled over proteins.
+
+R^2 rises with any added factor, even without an effect, so read it as a
+check of a normalization, not as a criterion to pick one. The null split
+is the calibration test:
+
+``` r
+null_splits <- lapply(normalized, null_split_check, method = "lm", n_splits = 10, seed = 1)
+knitr::kable(
+  data.frame(
+    normalization = names(null_splits),
+    p_below_0.05 = vapply(null_splits, function(r) median(r$p_below_0.05), numeric(1)),
+    n_FDR_below_0.05 = vapply(null_splits, function(r) max(r$n_FDR_below_0.05), numeric(1)),
+    ks_D = vapply(null_splits, function(r) median(r$ks_D), numeric(1))
+  ),
+  digits = 3,
+  row.names = FALSE,
+  caption = "Null split over 10 random splits: median share of p-values below 0.05, largest number of features with FDR < 0.05, median KS distance."
+)
+```
+
+| normalization | p_below_0.05 | n_FDR_below_0.05 | ks_D |
+|:--------------|-------------:|-----------------:|-----:|
+| log2          |        0.028 |                0 | 0.18 |
+| robscale      |        0.048 |                0 | 0.06 |
+
+Null split over 10 random splits: median share of p-values below 0.05,
+largest number of features with FDR \< 0.05, median KS distance.
+
+Without normalization the sample shifts move all proteins of a split in
+the same direction, so the p-values of a split are not uniform. After
+`robscale` the share of p-values below 0.05 is close to 5% and the KS
+distance is small.
+
 ## Session info
 
 ``` r
@@ -192,25 +287,27 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] prolfqua_0.99.14 BiocStyle_2.40.0
+#> [1] prolfqua_1.1.2   BiocStyle_2.40.0
 #> 
 #> loaded via a namespace (and not attached):
-#>  [1] limma_3.68.5        gtable_0.3.6        jsonlite_2.0.0     
-#>  [4] dplyr_1.2.1         compiler_4.6.2      BiocManager_1.30.27
-#>  [7] Rcpp_1.1.2          tidyselect_1.2.1    tidyr_1.3.2        
-#> [10] jquerylib_0.1.4     systemfonts_1.3.3   scales_1.4.0       
-#> [13] textshaping_1.0.5   statmod_1.5.2       yaml_2.3.12        
-#> [16] fastmap_1.2.0       ggplot2_4.0.4       R6_2.6.1           
-#> [19] generics_0.1.4      knitr_1.52          MASS_7.3-66        
-#> [22] htmlwidgets_1.6.4   ggrepel_0.9.8       tibble_3.3.1       
-#> [25] bookdown_0.48       desc_1.4.3          RColorBrewer_1.1-3 
-#> [28] bslib_0.12.0        pillar_1.11.1       rlang_1.3.0        
-#> [31] utf8_1.2.6          cachem_1.1.0        xfun_0.62          
-#> [34] S7_1.0.0            fs_2.1.0            sass_0.4.10        
-#> [37] otel_0.3.0          cli_3.6.6           withr_3.0.3        
-#> [40] pkgdown_2.2.1       magrittr_2.0.5      digest_0.6.39      
-#> [43] grid_4.6.2          lifecycle_1.0.5     vctrs_0.7.3        
-#> [46] evaluate_1.0.5      glue_1.8.1          farver_2.1.2       
-#> [49] ragg_1.5.2          purrr_1.2.2         rmarkdown_2.32     
-#> [52] tools_4.6.2         pkgconfig_2.0.3     htmltools_0.5.9
+#>  [1] sass_0.5.0          utf8_1.2.6          generics_0.1.4     
+#>  [4] tidyr_1.3.2         stringi_1.8.9       hms_1.1.4          
+#>  [7] digest_0.6.39       magrittr_2.0.5      evaluate_1.0.5     
+#> [10] grid_4.6.2          RColorBrewer_1.1-3  bookdown_0.48      
+#> [13] fastmap_1.2.0       jsonlite_2.0.0      ggrepel_0.9.8      
+#> [16] progress_1.2.3      limma_3.68.5        BiocManager_1.30.27
+#> [19] purrr_1.2.2         scales_1.4.0        textshaping_1.1.0  
+#> [22] jquerylib_0.1.4     cli_3.6.6           crayon_1.5.3       
+#> [25] rlang_1.3.0         withr_3.0.3         cachem_1.1.0       
+#> [28] yaml_2.3.12         otel_0.3.0          tools_4.6.2        
+#> [31] dplyr_1.2.1         ggplot2_4.0.5       vctrs_0.7.3        
+#> [34] R6_2.6.1            lifecycle_1.0.5     stringr_1.6.0      
+#> [37] fs_2.1.0            htmlwidgets_1.6.4   MASS_7.3-66        
+#> [40] ragg_1.5.2          pkgconfig_2.0.3     desc_1.4.3         
+#> [43] pkgdown_2.2.1       pillar_1.11.1       bslib_0.12.0       
+#> [46] gtable_0.3.6        glue_1.8.1          Rcpp_1.1.2         
+#> [49] statmod_1.5.2       systemfonts_1.3.5   xfun_0.63          
+#> [52] tibble_3.3.1        tidyselect_1.2.1    knitr_1.52         
+#> [55] farver_2.1.2        htmltools_0.5.9     rmarkdown_2.32     
+#> [58] compiler_4.6.2      prettyunits_1.2.0   S7_1.0.1
 ```

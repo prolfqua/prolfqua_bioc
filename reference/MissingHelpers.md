@@ -1,8 +1,8 @@
 # Group statistics and limit of detection
 
 Computes per-group statistics of the abundances and, from them, the
-limit of detection (LOD) used by
-[`build_model_impute`](https://fgcz.github.io/prolfqua/reference/build_model_impute.md)
+limit of detection (LOD) used by the `_impute` methods of
+[`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
 to impute groups without observations.
 
 ## Value
@@ -13,11 +13,11 @@ An R6 class generator.
 
 - `data`:
 
-  data
+  long-format data of the LFQData
 
 - `config`:
 
-  config
+  AnalysisConfiguration of the LFQData
 
 - `prob`:
 
@@ -47,17 +47,13 @@ initialize
 
 #### Usage
 
-    MissingHelpers$new(data, config, prob = 0.5)
+    MissingHelpers$new(lfqdata, prob = 0.5)
 
 #### Arguments
 
-- `data`:
+- `lfqdata`:
 
-  data
-
-- `config`:
-
-  config
+  [LFQData](https://fgcz.github.io/prolfqua/reference/LFQData.md) object
 
 - `prob`:
 
@@ -113,15 +109,21 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-dd <- prolfqua::sim_lfq_data_protein_config(Nprot = 100,weight_missing = 1)
+dd <- prolfqua::sim_lfq_data(n_proteins = 100,weight_missing = 1)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
-mh <- prolfqua::MissingHelpers$new(dd$data, dd$config, prob = 0.8)
+#> setup_analysis: dropped 5 unconfigured columns: average_prot_abundance, sd, mean, N, Replicate.
+#> setup_analysis: added 406 rows with NA response for feature and sample combinations absent from the input.
+mh <- prolfqua::MissingHelpers$new(LFQData$new(dd$data, dd$config), prob = 0.8)
 xx <- mh$get_stats()
 xx <- mh$get_lod()
 
-dd <- prolfqua::sim_lfq_data_2factor_config(Nprot = 100,weight_missing = 0.1)
+dd <- prolfqua::sim_lfq_data(design = "two_factor", n_proteins = 100,weight_missing = 0.1)
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
-mh <- prolfqua::MissingHelpers$new(dd$data, dd$config, prob = 0.8)
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, group, mean, N, Replicate.
+#> setup_analysis: added 97 rows with NA response for feature and sample combinations absent from the input.
+mh <- prolfqua::MissingHelpers$new(LFQData$new(dd$data, dd$config), prob = 0.8)
 mh$get_stats()$interaction |> table()
 #> 
 #> TreatmentA:BackgroundX TreatmentB:BackgroundX TreatmentA:BackgroundZ 

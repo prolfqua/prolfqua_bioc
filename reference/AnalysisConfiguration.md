@@ -1,6 +1,6 @@
 # Analysis Configuration
 
-Analysis Configuration — holds all table annotations, hierarchy
+Analysis Configuration - holds all table annotations, hierarchy
 definitions, factor definitions, and analysis parameters in a single
 flat object.
 
@@ -13,16 +13,9 @@ An R6 class generator.
 Other configuration:
 [`ContrastConfiguration`](https://fgcz.github.io/prolfqua/reference/ContrastConfiguration.md),
 [`INTERNAL_FUNCTIONS_BY_FAMILY`](https://fgcz.github.io/prolfqua/reference/INTERNAL_FUNCTIONS_BY_FAMILY.md),
-[`R6_extract_values()`](https://fgcz.github.io/prolfqua/reference/R6_extract_values.md),
-[`complete_cases()`](https://fgcz.github.io/prolfqua/reference/complete_cases.md),
-[`list_to_ContrastConfiguration()`](https://fgcz.github.io/prolfqua/reference/list_to_ContrastConfiguration.md),
-[`make_interaction_column()`](https://fgcz.github.io/prolfqua/reference/make_interaction_column.md),
-[`make_reduced_hierarchy_config()`](https://fgcz.github.io/prolfqua/reference/make_reduced_hierarchy_config.md),
-[`sample_subset()`](https://fgcz.github.io/prolfqua/reference/sample_subset.md),
-[`separate_hierarchy()`](https://fgcz.github.io/prolfqua/reference/separate_hierarchy.md),
-[`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md),
-[`table_factors()`](https://fgcz.github.io/prolfqua/reference/table_factors.md),
-[`table_factors_size()`](https://fgcz.github.io/prolfqua/reference/table_factors_size.md)
+[`list_to_contrast_configuration()`](https://fgcz.github.io/prolfqua/reference/list_to_contrast_configuration.md),
+[`r6_extract_values()`](https://fgcz.github.io/prolfqua/reference/r6_extract_values.md),
+[`setup_analysis()`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md)
 
 ## Public fields
 
@@ -41,11 +34,6 @@ Other configuration:
 - `norm_value`:
 
   optional column with normalization values (e.g., Creatinine)
-
-- `isotope_label`:
-
-  which column contains the isotope label (e.g. heavy or light), or
-  light only if LFQ.
 
 - `ident_q_value`:
 
@@ -198,11 +186,15 @@ array with keys
 
 ### `AnalysisConfiguration$factor_keys_depth()`
 
-Get factor keys till factorDepth
+Get the first `factor_depth` factor keys
 
 #### Usage
 
     AnalysisConfiguration$factor_keys_depth()
+
+#### Returns
+
+character vector of factor column names
 
 ------------------------------------------------------------------------
 
@@ -292,8 +284,11 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- sim_lfq_data_peptide_config()
+istar <- sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 config <- istar$config
 stopifnot("AnalysisConfiguration" %in% class(config))
 stopifnot(length(config$hierarchy_keys()) > 0)

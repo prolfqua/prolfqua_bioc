@@ -1,6 +1,15 @@
 # LFQData R6 class
 
-LFQData R6 class
+The data container of prolfqua: one table in long format, one row per
+feature (for example peptide) and sample, plus an
+[AnalysisConfiguration](https://fgcz.github.io/prolfqua/reference/AnalysisConfiguration.md)
+that names the hierarchy, factor, sample and response columns.
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md)
+normalizes it; its decorators (`get_aggregator()`, `get_stats()`,
+`get_plotter()`, `get_summariser()`) aggregate, summarise and plot the
+data, and
+[`build_contrast_analysis()`](https://fgcz.github.io/prolfqua/reference/build_contrast_analysis.md)
+fits models to it.
 
 ## Value
 
@@ -14,21 +23,27 @@ values are Missing Completely At Random (MCAR) or Missing At Random
 proteomics, is not modelled. When low intensities are missing, fold
 changes of down-regulated proteins shrink toward zero; LOD imputation
 (the `_impute` methods) caps estimates at the LOD and does not remove
-this bias. MNAR can also inflate false discovery rates.
+this bias. MNAR can also inflate false discovery rates. How `NA`, zero
+and non-finite intensities are treated is described in
+[`prolfqua-package`](https://fgcz.github.io/prolfqua/reference/prolfqua-package.md),
+section "Missing and non-finite values".
 
 ## See also
 
 Other LFQData:
 [`AggregateLimpa`](https://fgcz.github.io/prolfqua/reference/AggregateLimpa.md),
+[`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md),
 [`AggregateMedpolish`](https://fgcz.github.io/prolfqua/reference/AggregateMedpolish.md),
-[`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md),
 [`AggregateTopN`](https://fgcz.github.io/prolfqua/reference/AggregateTopN.md),
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md),
 [`LFQDataPlotter`](https://fgcz.github.io/prolfqua/reference/LFQDataPlotter.md),
 [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md),
 [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md),
-[`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md),
-[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+[`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md),
+[`plot.LFQData()`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md),
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md),
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
 
 ## Public fields
 
@@ -41,6 +56,12 @@ Other LFQData:
 ### Public methods
 
 - [`LFQData$new()`](#method-LFQData-initialize)
+
+- [`LFQData$provenance()`](#method-LFQData-provenance)
+
+- [`LFQData$get_provenance_log()`](#method-LFQData-get_provenance_log)
+
+- [`LFQData$print()`](#method-LFQData-print)
 
 - [`LFQData$set_data()`](#method-LFQData-set_data)
 
@@ -55,6 +76,8 @@ Other LFQData:
 - [`LFQData$get_sample()`](#method-LFQData-get_sample)
 
 - [`LFQData$get_subset()`](#method-LFQData-get_subset)
+
+- [`LFQData$feature_id()`](#method-LFQData-feature_id)
 
 - [`LFQData$subject_id()`](#method-LFQData-subject_id)
 
@@ -94,8 +117,6 @@ Other LFQData:
 
 - [`LFQData$nr_children_col()`](#method-LFQData-nr_children_col)
 
-- [`LFQData$isotope_label()`](#method-LFQData-isotope_label)
-
 - [`LFQData$data_long()`](#method-LFQData-data_long)
 
 - [`LFQData$rename_response()`](#method-LFQData-rename_response)
@@ -110,9 +131,15 @@ Other LFQData:
 
 - [`LFQData$get_Stats()`](#method-LFQData-get_Stats)
 
-- [`LFQData$get_Transformer()`](#method-LFQData-get_Transformer)
-
 - [`LFQData$get_Aggregator()`](#method-LFQData-get_Aggregator)
+
+- [`LFQData$get_plotter()`](#method-LFQData-get_plotter)
+
+- [`LFQData$get_summariser()`](#method-LFQData-get_summariser)
+
+- [`LFQData$get_stats()`](#method-LFQData-get_stats)
+
+- [`LFQData$get_aggregator()`](#method-LFQData-get_aggregator)
 
 - [`LFQData$clone()`](#method-LFQData-clone)
 
@@ -124,27 +151,88 @@ initialize
 
 #### Usage
 
-    LFQData$new(data, config, prefix = "ms_", setup = FALSE)
+    LFQData$new(data, config, prefix = "ms_", setup = FALSE, provenance = NULL)
 
 #### Arguments
 
 - `data`:
 
-  data.frame
+  long-format data.frame, tibble or data.table; stored as a tibble
 
 - `config`:
 
-  configuration
+  AnalysisConfiguration naming the column roles
 
 - `prefix`:
 
-  will be use as output prefix
+  one character string, used as output prefix
 
 - `setup`:
 
-  is data setup needed, default = FALSE, if TRUE, calls
+  one TRUE/FALSE, default FALSE; TRUE calls
   [`setup_analysis`](https://fgcz.github.io/prolfqua/reference/setup_analysis.md)
-  on data first.
+  on data first
+
+- `provenance`:
+
+  internal: record of an LFQData this one continues (the same data
+  transformed or subset); a copy is kept. NULL starts a new record.
+
+------------------------------------------------------------------------
+
+### `LFQData$provenance()`
+
+problems and dropped items recorded for this data: values set to NA,
+rows, features or proteins removed
+
+#### Usage
+
+    LFQData$provenance()
+
+#### Returns
+
+tibble with columns step, event, n, ids (list), reason, failure,
+response
+
+------------------------------------------------------------------------
+
+### `LFQData$get_provenance_log()`
+
+internal: the record this data continues, passed to `LFQData$new()` for
+derived data
+
+#### Usage
+
+    LFQData$get_provenance_log()
+
+#### Returns
+
+Provenance object
+
+------------------------------------------------------------------------
+
+### `LFQData$print()`
+
+print samples, response, hierarchy counts, samples per factor level,
+missing responses and provenance
+
+#### Usage
+
+    LFQData$print(digits = 3, ...)
+
+#### Arguments
+
+- `digits`:
+
+  significant digits of printed numbers (default 3)
+
+- `...`:
+
+  unused
+
+#### Returns
+
+self (invisible)
 
 ------------------------------------------------------------------------
 
@@ -178,7 +266,10 @@ return the AnalysisConfiguration object
 
 #### Returns
 
-AnalysisConfiguration
+the AnalysisConfiguration of this object itself, not a copy: changing a
+field of it changes this `LFQData`. Use
+`get_config()$clone(deep = TRUE)` to modify a configuration for another
+object.
 
 ------------------------------------------------------------------------
 
@@ -194,7 +285,7 @@ set a config field value
 
 - `field`:
 
-  character — field name
+  character - field name
 
 - `value`:
 
@@ -215,7 +306,7 @@ get deep copy
 ### `LFQData$is_aggregatable()`
 
 can the data be aggregated, i.e. is there a hierarchy level below the
-modelled one (\`hierarchy_depth\`)
+modelled one (`hierarchy_depth`)
 
 #### Usage
 
@@ -259,13 +350,23 @@ get subset of data
 
 - `x`:
 
-  data frame with columns containing subject_id
+  data frame with columns containing feature_id
+
+------------------------------------------------------------------------
+
+### `LFQData$feature_id()`
+
+get feature ID columns
+
+#### Usage
+
+    LFQData$feature_id()
 
 ------------------------------------------------------------------------
 
 ### `LFQData$subject_id()`
 
-get subject ID columns
+deprecated, use `feature_id()`
 
 #### Usage
 
@@ -315,10 +416,10 @@ self
 
 ### `LFQData$filter_proteins_by_peptide_count()`
 
-remove parents (e.g. proteins) with fewer than \`threshold\` distinct
+remove parents (e.g. proteins) with fewer than `threshold` distinct
 children (e.g. peptides) and add the count as a column. By default the
 second hierarchy level is counted within the first, independent of
-\`hierarchy_depth\`; a hierarchy with one level is an error.
+`hierarchy_depth`; a hierarchy with one level is an error.
 
 #### Usage
 
@@ -332,7 +433,7 @@ second hierarchy level is counted within the first, independent of
 
 - `threshold`:
 
-  minimum number of children, default \`config\$min_peptides_protein\`
+  minimum number of children, default `config$min_peptides_protein`
 
 - `parent`:
 
@@ -352,7 +453,7 @@ self (invisible)
 
 remove decoy / reverse-database entries (rows whose top-level hierarchy
 id, e.g. protein_Id, is a decoy). Detection uses the configured
-\`pattern_decoys\` unioned with the built-in defaults (see
+`pattern_decoys` unioned with the built-in defaults (see
 [`is_decoy`](https://fgcz.github.io/prolfqua/reference/is_decoy.md));
 decoys are always detectable even when no pattern is configured. Returns
 a new decoy-free LFQData (self is not modified).
@@ -371,7 +472,7 @@ LFQData without decoys
 
 remove contaminant entries (rows whose top-level hierarchy id, e.g.
 protein_Id, is a contaminant). Detection uses the configured
-\`pattern_contaminants\` unioned with the built-in defaults (see
+`pattern_contaminants` unioned with the built-in defaults (see
 [`is_contaminant`](https://fgcz.github.io/prolfqua/reference/is_contaminant.md)).
 Returns a new contaminant-free LFQData (self is not modified).
 
@@ -387,10 +488,10 @@ LFQData without contaminants
 
 ### `LFQData$decoy_proportion()`
 
-proportion of modelling-level keys (subject_id, e.g. protein or peptide
-by \`hierarchy_depth\`) that are decoys — an empirical-FDR /
-target-decoy QC signal. Decoy status derives from the top-level
-hierarchy id (protein_Id).
+proportion of modelling-level keys (feature_id, e.g. protein or peptide
+by `hierarchy_depth`) that are decoys - an empirical-FDR / target-decoy
+QC signal. Decoy status derives from the top-level hierarchy id
+(protein_Id).
 
 #### Usage
 
@@ -490,7 +591,7 @@ return all hierarchy column names
 
 ### `LFQData$relevant_hierarchy_keys()`
 
-return hierarchy column names at current depth (alias for subject_id)
+return hierarchy column names at current depth (alias for feature_id)
 
 #### Usage
 
@@ -548,16 +649,6 @@ return name of nr_children column
 
 ------------------------------------------------------------------------
 
-### `LFQData$isotope_label()`
-
-return isotope label column name
-
-#### Usage
-
-    LFQData$isotope_label()
-
-------------------------------------------------------------------------
-
 ### `LFQData$data_long()`
 
 return the tidy (long-format) data frame
@@ -597,7 +688,7 @@ self (invisible)
 
 ### `LFQData$hierarchy_counts()`
 
-number of elements at each level
+deprecated, use `get_summariser()$hierarchy_counts()`
 
 #### Usage
 
@@ -607,7 +698,7 @@ number of elements at each level
 
 ### `LFQData$summarize_hierarchy()`
 
-e.g. number of peptides per protein etc
+deprecated, use `get_summariser()$summarize_hierarchy()`
 
 #### Usage
 
@@ -621,11 +712,63 @@ data.frame
 
 ### `LFQData$get_Plotter()`
 
-get Plotter
+deprecated, use `get_plotter()`
 
 #### Usage
 
     LFQData$get_Plotter()
+
+------------------------------------------------------------------------
+
+### `LFQData$get_Summariser()`
+
+deprecated, use `get_summariser()`
+
+#### Usage
+
+    LFQData$get_Summariser()
+
+------------------------------------------------------------------------
+
+### `LFQData$get_Stats()`
+
+deprecated, use `get_stats()`
+
+#### Usage
+
+    LFQData$get_Stats(stats = c("everything", "interaction", "all"))
+
+#### Arguments
+
+- `stats`:
+
+  as in `get_stats()`
+
+------------------------------------------------------------------------
+
+### `LFQData$get_Aggregator()`
+
+deprecated, use `get_aggregator()`
+
+#### Usage
+
+    LFQData$get_Aggregator(method = "medpolish", ...)
+
+#### Arguments
+
+- `method, ...`:
+
+  as in `get_aggregator()`
+
+------------------------------------------------------------------------
+
+### `LFQData$get_plotter()`
+
+get Plotter
+
+#### Usage
+
+    LFQData$get_plotter()
 
 #### Returns
 
@@ -633,21 +776,21 @@ LFQDataPlotter
 
 ------------------------------------------------------------------------
 
-### `LFQData$get_Summariser()`
+### `LFQData$get_summariser()`
 
 get Summariser
 
 #### Usage
 
-    LFQData$get_Summariser()
+    LFQData$get_summariser()
 
 #### Returns
 
-LFQDataSummarizer
+LFQDataSummariser
 
 ------------------------------------------------------------------------
 
-### `LFQData$get_Stats()`
+### `LFQData$get_stats()`
 
 Get
 [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md).
@@ -656,7 +799,7 @@ For more details see
 
 #### Usage
 
-    LFQData$get_Stats(stats = c("everything", "interaction", "all"))
+    LFQData$get_stats(stats = c("everything", "interaction", "all"))
 
 #### Arguments
 
@@ -670,33 +813,21 @@ LFQDataStats
 
 ------------------------------------------------------------------------
 
-### `LFQData$get_Transformer()`
-
-get Stats
-
-#### Usage
-
-    LFQData$get_Transformer()
-
-#### Returns
-
-LFQDataTransformer
-
-------------------------------------------------------------------------
-
-### `LFQData$get_Aggregator()`
+### `LFQData$get_aggregator()`
 
 get Aggregator
 
 #### Usage
 
-    LFQData$get_Aggregator(method = "medpolish", ...)
+    LFQData$get_aggregator(method = "medpolish", ...)
 
 #### Arguments
 
 - `method`:
 
-  aggregation method: "medpolish", "rlm", "topN", or "limpa"
+  aggregation method: "medpolish", "rlm" or "lm"
+  ([`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md)
+  with that strategy), "topN", or "limpa"
 
 - `...`:
 
@@ -704,7 +835,8 @@ get Aggregator
 
 #### Returns
 
-AggregateMedpolish, AggregateRlm, AggregateTopN, or AggregateLimpa
+AggregateMedpolish, AggregateLinearModel, AggregateTopN, or
+AggregateLimpa
 
 ------------------------------------------------------------------------
 
@@ -725,30 +857,35 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- sim_lfq_data_peptide_config()
+istar <- sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 lfqdata <- LFQData$new(istar$data, istar$config)
 lfqdata$filter_proteins_by_peptide_count()
-#> removing protein_Id with fewer than 2 peptide_Id
-#> Column added : nr_peptide_Id_IN_protein_Id
+#> filter_proteins_by_peptide_count: column added: nr_peptide_Id_IN_protein_Id
+#> filter_proteins_by_peptide_count: 4 protein_Id removed (e.g. 7cbcrd~5725, 9VUkAq~4703, CGzoYe~2147, DoWup2~5896): fewer than 2 peptide_Id
+#> See $provenance().
 tmp <- lfqdata$data_wide()
-testthat::expect_equal(nrow(tmp$data) , nrow(tmp$rowdata))
-testthat::expect_equal(ncol(tmp$data) , nrow(tmp$annotation) + ncol(tmp$rowdata))
+stopifnot(nrow(tmp$data) == nrow(tmp$rowdata))
+stopifnot(ncol(tmp$data) == nrow(tmp$annotation) + ncol(tmp$rowdata))
 
 stopifnot("data.frame" %in% class(tmp$data))
 tmp <- lfqdata$data_wide(as.matrix = TRUE)
 stopifnot("matrix" %in% class(tmp$data))
-stopifnot(lfqdata$is_transformed()==FALSE)
+stopifnot(lfqdata$is_transformed())
 lfqdata$summarize_hierarchy()
-#> # A tibble: 6 × 3
-#>   protein_Id  isotopeLabel_n peptide_Id_n
-#>   <chr>                <int>        <int>
-#> 1 0EfVhX~0087              1            3
-#> 2 BEJI92~5282              1            2
-#> 3 Fl4JiV~8625              1            4
-#> 4 HvIpHG~9079              1            2
-#> 5 JcKVfU~9653              1            7
-#> 6 SGIVBl~5782              1            6
+#> Warning: Method `$summarize_hierarchy()` of LFQData is deprecated; use `$get_summariser()$summarize_hierarchy()`.
+#> # A tibble: 6 × 2
+#>   protein_Id  peptide_Id_n
+#>   <chr>              <int>
+#> 1 0EfVhX~0087            3
+#> 2 BEJI92~5282            2
+#> 3 Fl4JiV~8625            4
+#> 4 HvIpHG~9079            2
+#> 5 JcKVfU~9653            7
+#> 6 SGIVBl~5782            6
 
 lfqdata$response()
 #> [1] "abundance"
@@ -756,12 +893,10 @@ lfqdata$rename_response("peptide.intensity")
 lfqdata$response()
 #> [1] "peptide.intensity"
 stopifnot("LFQData" %in% class(lfqdata$get_copy()))
-stopifnot("LFQDataTransformer" %in% class(lfqdata$get_Transformer()))
-stopifnot("LFQDataStats" %in% class(lfqdata$get_Stats()))
-stopifnot("LFQDataSummariser" %in% class(lfqdata$get_Summariser()))
-stopifnot("LFQDataPlotter" %in% class(lfqdata$get_Plotter()))
-stopifnot("AggregateMedpolish" %in% class(lfqdata$get_Aggregator("medpolish")))
-#> Warning: You did not transform the intensities. medpolish works best with already variance stabilized intensities. Use LFQData$get_Transformer to transform the data: peptide.intensity
+stopifnot("LFQDataStats" %in% class(lfqdata$get_stats()))
+stopifnot("LFQDataSummariser" %in% class(lfqdata$get_summariser()))
+stopifnot("LFQDataPlotter" %in% class(lfqdata$get_plotter()))
+stopifnot("AggregateMedpolish" %in% class(lfqdata$get_aggregator("medpolish")))
 
 tmp <-lfqdata$get_sample(5, seed = 4)
 stopifnot(nrow(tmp$hierarchy()) == 5)

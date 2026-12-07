@@ -1,4 +1,4 @@
-# AggregateTopN
+# Aggregate peptide intensities from the top N peptides
 
 Aggregates peptide intensities to protein level using top N peptides.
 Works with raw (untransformed) intensities.
@@ -11,15 +11,18 @@ An R6 class generator.
 
 Other LFQData:
 [`AggregateLimpa`](https://fgcz.github.io/prolfqua/reference/AggregateLimpa.md),
+[`AggregateLinearModel`](https://fgcz.github.io/prolfqua/reference/AggregateLinearModel.md),
 [`AggregateMedpolish`](https://fgcz.github.io/prolfqua/reference/AggregateMedpolish.md),
-[`AggregateRlm`](https://fgcz.github.io/prolfqua/reference/AggregateRlm.md),
 [`AggregatorBase`](https://fgcz.github.io/prolfqua/reference/AggregatorBase.md),
 [`LFQData`](https://fgcz.github.io/prolfqua/reference/LFQData.md),
 [`LFQDataPlotter`](https://fgcz.github.io/prolfqua/reference/LFQDataPlotter.md),
 [`LFQDataStats`](https://fgcz.github.io/prolfqua/reference/LFQDataStats.md),
 [`LFQDataSummariser`](https://fgcz.github.io/prolfqua/reference/LFQDataSummariser.md),
-[`LFQDataToSummarizedExperiment()`](https://fgcz.github.io/prolfqua/reference/LFQDataToSummarizedExperiment.md),
-[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md)
+[`lfqdata_from_wide()`](https://fgcz.github.io/prolfqua/reference/lfqdata_from_wide.md),
+[`lfqdata_to_summarized_experiment()`](https://fgcz.github.io/prolfqua/reference/lfqdata_to_summarized_experiment.md),
+[`plot.LFQData()`](https://fgcz.github.io/prolfqua/reference/plot.LFQData.md),
+[`transform_lfqdata()`](https://fgcz.github.io/prolfqua/reference/transform_lfqdata.md),
+[`transform_response()`](https://fgcz.github.io/prolfqua/reference/transform_response.md)
 
 ## Super class
 
@@ -112,37 +115,30 @@ The objects of this class are cloneable with this method.
 ## Examples
 
 ``` r
-istar <- prolfqua::sim_lfq_data_peptide_config()
+istar <- prolfqua::sim_lfq_data(level = "peptide")
+#> `protein_Id`: columns `proteinID`, `idtype2` united with separator '~'.
 #> creating sampleName from file_name column
+#> setup_analysis: dropped 6 unconfigured columns: average_prot_abundance, sd, mean, N, avg_peptide_abd, Replicate.
+#> setup_analysis: added 36 rows with NA response for feature and sample combinations absent from the input.
 data <- istar$data |> dplyr::filter(protein_Id %in% sample(protein_Id, 100))
 lfqdata <- LFQData$new(data, istar$config)
 
-agg <- AggregateTopN$new(lfqdata, "protein", N = 3, func = "sum")
+agg <- lfqdata$get_aggregator("topN", prefix = "protein", N = 3, func = "sum")
+#> Warning: You did transform the intensities. top N works with raw data. abundance
 agg$aggregate()
 #> Columns added : srm_meanInt srm_meanIntRank
 p <- agg$plot()
 p$plots[[1]]
-#> Warning: Removed 7 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 4 rows containing missing values or values outside the scale range
-#> (`geom_line()`).
 
 
-agg_mean <- AggregateTopN$new(lfqdata, "protein", N = 3, func = "mean")
+agg_mean <- lfqdata$get_aggregator("topN", prefix = "protein", N = 3, func = "mean")
+#> Warning: You did transform the intensities. top N works with raw data. abundance
 agg_mean$aggregate()
 #> Columns added : srm_meanInt srm_meanIntRank
-protPlotter <- agg_mean$lfq_agg$get_Plotter()
+protPlotter <- agg_mean$lfq_agg$get_plotter()
 protPlotter$heatmap()
 
 agg_mean$write_plots(tempdir())
-#> Warning: Removed 7 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 4 rows containing missing values or values outside the scale range
-#> (`geom_line()`).
-#> Warning: Removed 2 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 1 row containing missing values or values outside the scale range
-#> (`geom_line()`).
 #> Warning: Removed 1 row containing missing values or values outside the scale range
 #> (`geom_line()`).
 #> Warning: Removed 2 rows containing missing values or values outside the scale range
@@ -150,29 +146,7 @@ agg_mean$write_plots(tempdir())
 #> Warning: Removed 1 row containing missing values or values outside the scale range
 #> (`geom_point()`).
 #> Warning: Removed 1 row containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 5 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 3 rows containing missing values or values outside the scale range
 #> (`geom_line()`).
 #> Warning: Removed 1 row containing missing values or values outside the scale range
 #> (`geom_point()`).
-#> Warning: Removed 1 row containing missing values or values outside the scale range
-#> (`geom_line()`).
-#> Warning: Removed 1 row containing missing values or values outside the scale range
-#> (`geom_line()`).
-#> Warning: Removed 1 row containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 8 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 6 rows containing missing values or values outside the scale range
-#> (`geom_line()`).
-#> Warning: Removed 3 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 2 rows containing missing values or values outside the scale range
-#> (`geom_line()`).
-#> Warning: Removed 9 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
-#> Warning: Removed 7 rows containing missing values or values outside the scale range
-#> (`geom_line()`).
 ```

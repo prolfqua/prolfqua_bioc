@@ -19,7 +19,7 @@ FDR.
 library(prolfqua)
 ```
 
-[`sim_lfq_data_protein_config()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data_protein_config.md)
+[`sim_lfq_data()`](https://fgcz.github.io/prolfqua/reference/sim_lfq_data.md)
 simulates protein abundances in long format, one row per protein and
 sample, and returns them together with a matching
 `AnalysisConfiguration`. To read your own data, see the article
@@ -27,24 +27,24 @@ sample, and returns them together with a matching
 data](https://fgcz.github.io/prolfqua/articles/CreatingConfigurations.html).
 
 ``` r
-xx <- prolfqua::sim_lfq_data_protein_config(Nprot = 100, weight_missing = 0.5)
+xx <- prolfqua::sim_lfq_data(n_proteins = 100, weight_missing = 0.5)
 xx
 ```
 
     ## $data
-    ## # A tibble: 1,200 × 8
-    ##    sample sampleName group_ isotopeLabel protein_Id  abundance qValue nrPeptides
-    ##    <chr>  <chr>      <chr>  <chr>        <chr>           <dbl>  <dbl>      <dbl>
-    ##  1 A_V1   A_V1       A      light        0EfVhX~3967      20.4      0          2
-    ##  2 A_V1   A_V1       A      light        0m5WN4~6025      16.4      0          7
-    ##  3 A_V1   A_V1       A      light        0YSKpy~2865      NA       NA         NA
-    ##  4 A_V1   A_V1       A      light        3QLHfm~8938      23.0      0          1
-    ##  5 A_V1   A_V1       A      light        3QYop0~7543      23.1      0          7
-    ##  6 A_V1   A_V1       A      light        76k03k~7094      25.5      0          4
-    ##  7 A_V1   A_V1       A      light        7cbcrd~7351      27.1      0          2
-    ##  8 A_V1   A_V1       A      light        7QuTub~1867      18.4      0          4
-    ##  9 A_V1   A_V1       A      light        7soopj~5352      19.5      0          2
-    ## 10 A_V1   A_V1       A      light        7zeekV~7127      20.6      0          8
+    ## # A tibble: 1,200 × 7
+    ##    sample sampleName group_ protein_Id  abundance qValue nrPeptides
+    ##    <chr>  <chr>      <chr>  <chr>           <dbl>  <dbl>      <dbl>
+    ##  1 A_V1   A_V1       A      0EfVhX~3967      20.4      0          2
+    ##  2 A_V1   A_V1       A      0m5WN4~6025      16.4      0          7
+    ##  3 A_V1   A_V1       A      0YSKpy~2865      NA       NA         NA
+    ##  4 A_V1   A_V1       A      3QLHfm~8938      23.0      0          1
+    ##  5 A_V1   A_V1       A      3QYop0~7543      23.1      0          7
+    ##  6 A_V1   A_V1       A      76k03k~7094      25.5      0          4
+    ##  7 A_V1   A_V1       A      7cbcrd~7351      27.1      0          2
+    ##  8 A_V1   A_V1       A      7QuTub~1867      18.4      0          4
+    ##  9 A_V1   A_V1       A      7soopj~5352      19.5      0          2
+    ## 10 A_V1   A_V1       A      7zeekV~7127      20.6      0          8
     ## # ℹ 1,190 more rows
     ## 
     ## $config
@@ -66,8 +66,7 @@ xx
     ##     id_vars: function () 
     ##     ident_q_value: qValue
     ##     ident_score: 
-    ##     is_response_transformed: FALSE
-    ##     isotope_label: isotopeLabel
+    ##     is_response_transformed: TRUE
     ##     min_peptides_protein: 2
     ##     norm_value: NULL
     ##     nr_children: nrPeptides
@@ -116,11 +115,11 @@ lfqdata$data_wide()$data[1:3,1:7]
 ```
 
     ## # A tibble: 3 × 7
-    ##   protein_Id  isotopeLabel  A_V1  A_V2  A_V3  A_V4  B_V1
-    ##   <chr>       <chr>        <dbl> <dbl> <dbl> <dbl> <dbl>
-    ## 1 0EfVhX~3967 light         20.4  23.8  22.3  21.5  NA  
-    ## 2 0m5WN4~6025 light         16.4  NA    NA    18.2  24.3
-    ## 3 0YSKpy~2865 light         NA    17.7  16.7  17.7  18.2
+    ##   protein_Id   A_V1  A_V2  A_V3  A_V4  B_V1  B_V2
+    ##   <chr>       <dbl> <dbl> <dbl> <dbl> <dbl> <dbl>
+    ## 1 0EfVhX~3967  20.4  23.8  22.3  21.5  NA    19.6
+    ## 2 0m5WN4~6025  16.4  NA    NA    18.2  24.3  21.7
+    ## 3 0YSKpy~2865  NA    17.7  16.7  17.7  18.2  17.5
 
 ### Visualization of not normalized data
 
@@ -129,7 +128,7 @@ the proteins and the effect of normalization. Furthermore we use some
 functions to visualize the missing values in our data.
 
 ``` r
-lfqplotter <- lfqdata$get_Plotter()
+lfqplotter <- lfqdata$get_plotter()
 density_nn <- lfqplotter$intensity_distribution_density()
 ```
 
@@ -145,7 +144,7 @@ present](Comparing2Groups_files/figure-html/makeMissingHeatmap-1.png)
 Heatmap of missing protein intensities, black - missing, white - present
 
 ``` r
-lfqdata$get_Summariser()$plot_missingness_per_group()
+lfqdata$get_summariser()$plot_missingness_per_group()
 ```
 
 ![\# of proteins with 0,1,...N missing
@@ -154,7 +153,7 @@ values](Comparing2Groups_files/figure-html/missignessPerGroup-1.png)
 \# of proteins with 0,1,…N missing values
 
 ``` r
-lfqplotter$missigness_histogram()
+lfqplotter$missingness_histogram()
 ```
 
 ![Intensity distribution of proteins depending on \# of missing
@@ -165,11 +164,11 @@ Intensity distribution of proteins depending on \# of missing values
 #### Computing standard deviations, mean and CV.
 
 Other important statistics such as coefficient of variation, means and
-standard deviations can be easily calculated using the `get_Stats`
+standard deviations can be easily calculated using the `get_stats`
 function and visualized with a violin plot.
 
 ``` r
-stats <- lfqdata$get_Stats()
+stats <- lfqdata$get_stats()
 stats$violin()
 ```
 
@@ -179,18 +178,18 @@ groups](Comparing2Groups_files/figure-html/PlotCVDistributions-1.png)
 Violin plots of CVs in the different groups and among all groups
 
 ``` r
-prolfqua::table_facade( stats$stats_quantiles()$wide, paste0("quantile of ",stats$stat ))
+prolfqua::format_table( stats$stats_quantiles()$wide, paste0("quantile of ",stats$stat ))
 ```
 
-| probs |        A |        B |     Ctrl |       All |
-|------:|---------:|---------:|---------:|----------:|
-|  0.10 | 2.121145 | 1.445998 | 1.499604 |  3.416437 |
-|  0.25 | 2.603169 | 2.734033 | 2.135081 |  4.316819 |
-|  0.50 | 3.860492 | 3.487257 | 3.744767 |  5.077622 |
-|  0.75 | 5.552086 | 5.449944 | 5.701197 |  7.229931 |
-|  0.90 | 7.745671 | 6.931290 | 8.396967 | 10.211265 |
+| probs |         A |       All |         B |      Ctrl |
+|------:|----------:|----------:|----------:|----------:|
+|  0.10 | 0.4216471 | 0.6729901 | 0.3423918 | 0.2898475 |
+|  0.25 | 0.5334753 | 0.8729514 | 0.5619989 | 0.4225192 |
+|  0.50 | 0.8546393 | 1.0212251 | 0.8330223 | 0.7732017 |
+|  0.75 | 1.1602028 | 1.3540995 | 1.0956387 | 1.1819616 |
+|  0.90 | 1.4816584 | 2.3724569 | 1.3929101 | 1.5240811 |
 
-quantile of CV
+quantile of sd
 
 ``` r
 stats$density_median()
@@ -206,15 +205,14 @@ Distribution of CV’s for top 50% and bottom 50% proteins by intensity.
 We normalize the data by $`\log_2`$ transforming and then $`z-scaling`$.
 
 ``` r
-lt <- lfqdata$get_Transformer()
-transformed <- lt$log2()$robscale()$lfq
+transformed <- transform_lfqdata(lfqdata, "robscale")
 transformed$is_transformed()
 ```
 
     ## [1] TRUE
 
 ``` r
-pl <- transformed$get_Plotter()
+pl <- transformed$get_plotter()
 density_norm <- pl$intensity_distribution_density()
 ```
 
@@ -293,7 +291,7 @@ dplyr::count(contrdf, contrast, estimate_type)
     ## 4 BvsC     observed         93
 
 ``` r
-plotter <- fa$get_Plotter()
+plotter <- fa$get_plotter()
 plotter$volcano()$FDR
 ```
 
@@ -318,7 +316,7 @@ The proteins with FDR \< 0.1 in at least one contrast:
 sig <- dplyr::filter(contrdf, FDR < 0.1)
 signif <- transformed$get_copy()
 signif$set_data(signif$data_long() |> dplyr::filter(protein_Id %in% sig$protein_Id))
-hmSig <- signif$get_Plotter()$heatmap()
+hmSig <- signif$get_plotter()$heatmap()
 ```
 
 ``` r
@@ -336,14 +334,14 @@ dplyr::filter(contrdf, protein_Id %in% myProteinIDS)
 ```
 
     ## # A tibble: 6 × 16
-    ##   modelName estimate_type protein_Id  contrast    diff avgAbd
-    ##   <chr>     <chr>         <chr>       <chr>      <dbl>  <dbl>
-    ## 1 lm_impute observed      0EfVhX~3967 AvsC      0.0808   4.43
-    ## 2 lm_impute observed      0m5WN4~6025 AvsC     -0.225    4.23
-    ## 3 lm_impute observed      0YSKpy~2865 AvsC      0.0192   4.16
-    ## 4 lm_impute observed      0EfVhX~3967 BvsC     -0.119    4.33
-    ## 5 lm_impute observed      0m5WN4~6025 BvsC      0.162    4.42
-    ## 6 lm_impute observed      0YSKpy~2865 BvsC     -0.0640   4.11
+    ##   model_name estimate_type protein_Id  contrast estimate avg_abundance
+    ##   <chr>      <chr>         <chr>       <chr>       <dbl>         <dbl>
+    ## 1 lm_impute  observed      0EfVhX~3967 AvsC       1.35            21.7
+    ## 2 lm_impute  observed      0m5WN4~6025 AvsC      -3.03            18.7
+    ## 3 lm_impute  observed      0YSKpy~2865 AvsC       0.0360          17.8
+    ## 4 lm_impute  observed      0EfVhX~3967 BvsC      -1.65            20.2
+    ## 5 lm_impute  observed      0m5WN4~6025 BvsC       2.37            21.4
+    ## 6 lm_impute  observed      0YSKpy~2865 BvsC      -0.790           17.4
     ## # ℹ 10 more variables: std.error.unmoderated <dbl>, df.unmoderated <dbl>,
     ## #   std.error <dbl>, statistic <dbl>, df <dbl>, p.value <dbl>, conf.low <dbl>,
     ## #   conf.high <dbl>, sigma <dbl>, FDR <dbl>
@@ -363,8 +361,9 @@ After computing contrasts, proteins can be ranked by log2 fold change or
 t-statistic and subjected to gene set enrichment analysis. The typical
 workflow is:
 
-1.  Extract UniProt IDs from the contrast results using
-    [`prolfqua::get_uniprot_id_from_fasta_header()`](https://fgcz.github.io/prolfqua/reference/get_uniprot_id_from_fasta_header.md)
+1.  Extract UniProt IDs from the protein identifiers of the contrast
+    results; a UniProt FASTA header such as `sp|P12345|PROT1_HUMAN`
+    carries the accession between the first two `|`
 2.  Map UniProt IDs to Entrez Gene IDs using `AnnotationDbi::mapIds()`
     with a species-specific annotation package
 3.  Create a named ranked list (statistic values named by gene IDs)
@@ -410,21 +409,21 @@ sessionInfo()
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] prolfqua_0.99.14 dplyr_1.2.1      BiocStyle_2.40.0
+    ## [1] prolfqua_1.1.2   dplyr_1.2.1      BiocStyle_2.40.0
     ## 
     ## loaded via a namespace (and not attached):
     ##  [1] tidyselect_1.2.1      viridisLite_0.4.3     farver_2.1.2         
-    ##  [4] S7_1.0.0              fastmap_1.2.0         promises_1.5.0       
+    ##  [4] S7_1.0.1              fastmap_1.2.0         promises_1.5.0       
     ##  [7] digest_0.6.39         mime_0.13             lifecycle_1.0.5      
     ## [10] cluster_2.1.8.3       statmod_1.5.2         magrittr_2.0.5       
     ## [13] compiler_4.6.2        progress_1.2.3        rlang_1.3.0          
-    ## [16] sass_0.4.10           tools_4.6.2           utf8_1.2.6           
+    ## [16] sass_0.5.0            tools_4.6.2           utf8_1.2.6           
     ## [19] yaml_2.3.12           data.table_1.18.6.1   knitr_1.52           
     ## [22] prettyunits_1.2.0     labeling_0.4.3        htmlwidgets_1.6.4    
     ## [25] RColorBrewer_1.1-3    KernSmooth_2.23-27    withr_3.0.3          
     ## [28] purrr_1.2.2           BiocGenerics_0.58.1   desc_1.4.3           
     ## [31] grid_4.6.2            stats4_4.6.2          xtable_1.8-8         
-    ## [34] colorspace_2.1-4      ggplot2_4.0.4         scales_1.4.0         
+    ## [34] colorspace_2.1-4      ggplot2_4.0.5         scales_1.4.0         
     ## [37] iterators_1.0.14      MASS_7.3-66           cli_3.6.6            
     ## [40] rmarkdown_2.32        crayon_1.5.3          ragg_1.5.2           
     ## [43] generics_0.1.4        otel_0.3.0            httr_1.4.9           
@@ -433,16 +432,16 @@ sessionInfo()
     ## [52] vctrs_0.7.3           jsonlite_2.0.0        bookdown_0.48        
     ## [55] hms_1.1.4             IRanges_2.46.0        GetoptLong_1.1.1     
     ## [58] S4Vectors_0.50.3      ggrepel_0.9.8         clue_0.3-68          
-    ## [61] systemfonts_1.3.3     crosstalk_1.2.2       foreach_1.5.2        
+    ## [61] systemfonts_1.3.5     crosstalk_1.2.2       foreach_1.5.2        
     ## [64] limma_3.68.5          plotly_4.12.1         tidyr_1.3.2          
     ## [67] jquerylib_0.1.4       glue_1.8.1            pkgdown_2.2.1        
     ## [70] codetools_0.2-20      stringi_1.8.9         gtable_0.3.6         
     ## [73] shape_1.4.6.1         later_1.4.8           ComplexHeatmap_2.28.0
     ## [76] tibble_3.3.1          pillar_1.11.1         htmltools_0.5.9      
-    ## [79] circlize_0.4.18       R6_2.6.1              textshaping_1.0.5    
-    ## [82] doParallel_1.0.17     evaluate_1.0.5        shiny_1.14.0         
+    ## [79] circlize_0.4.18       R6_2.6.1              textshaping_1.1.0    
+    ## [82] doParallel_1.0.17     evaluate_1.0.5        shiny_1.15.0         
     ## [85] png_0.1-9             httpuv_1.6.17         bslib_0.12.0         
-    ## [88] Rcpp_1.1.2            gridExtra_2.3.1       xfun_0.62            
+    ## [88] Rcpp_1.1.2            gridExtra_2.3.1       xfun_0.63            
     ## [91] fs_2.1.0              pkgconfig_2.0.3       GlobalOptions_0.1.4
 
 ## References
