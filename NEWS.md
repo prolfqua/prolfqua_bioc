@@ -1,7 +1,12 @@
-# prolfqua 1.1.1 (Bioconductor)
+# prolfqua 1.1.2 (Bioconductor)
 
-- Corresponds to prolfqua 1.11.0 on GitHub; the changes are listed below.
+- Corresponds to prolfqua 1.11.1 on GitHub; the changes are listed below.
 - Requires R >= 4.6.
+
+# prolfqua 1.11.1
+
+- The "Low-level API" article uses the 1.11.0 column names (`is_singular`, `estimate`); it stopped on `isSingular`.
+- The `ContrastsPlotter` example runs its plotly plots only when plotly is installed.
 
 # prolfqua 1.11.0
 
