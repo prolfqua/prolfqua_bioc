@@ -1,5 +1,11 @@
 # Changelog
 
+## prolfqua 1.1.3 (Bioconductor)
+
+- The noise-susceptibility test allows a relative difference of 1e-4 for
+  `lmer_nested`, whose optimizer moves at about 1e-5 on aarch64 Linux;
+  the check failed on the Bioconductor builder kunpeng2.
+
 ## prolfqua 1.1.2 (Bioconductor)
 
 - Corresponds to prolfqua 1.11.1 on GitHub; the changes are listed

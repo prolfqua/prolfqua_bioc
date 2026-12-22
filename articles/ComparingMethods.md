@@ -669,18 +669,18 @@ sessionInfo()
     ## [1] stats     graphics  grDevices utils     datasets  methods   base     
     ## 
     ## other attached packages:
-    ## [1] ggplot2_4.0.5  dplyr_1.2.1    prolfqua_1.1.2
+    ## [1] ggplot2_4.0.5  dplyr_1.2.1    prolfqua_1.1.3
     ## 
     ## loaded via a namespace (and not attached):
-    ##  [1] gtable_0.3.6           xfun_0.63              bslib_0.12.0          
+    ##  [1] gtable_0.3.6           xfun_0.64              bslib_0.12.0          
     ##  [4] formula.tools_1.7.1    htmlwidgets_1.6.4      ggrepel_0.9.8         
     ##  [7] lattice_0.23-1         limpa_1.4.2            numDeriv_2016.8-1.1   
-    ## [10] vctrs_0.7.3            tools_4.6.2            Rdpack_2.6.6          
+    ## [10] vctrs_0.7.4            tools_4.6.2            Rdpack_2.6.6          
     ## [13] generics_0.1.4         tibble_3.3.1           pkgconfig_2.0.3       
     ## [16] Matrix_1.7-6           data.table_1.18.6.1    RColorBrewer_1.1-3    
     ## [19] S7_1.0.1               desc_1.4.3             lifecycle_1.0.5       
     ## [22] compiler_4.6.2         farver_2.1.2           stringr_1.6.0         
-    ## [25] textshaping_1.1.0      progress_1.2.3         statmod_1.5.2         
+    ## [25] textshaping_1.1.0      progress_1.2.3         statmod_1.5.3         
     ## [28] lmerTest_3.2-1         htmltools_0.5.9        sass_0.5.0            
     ## [31] yaml_2.3.12            mice_3.20.0            pillar_1.11.1         
     ## [34] pkgdown_2.2.1          nloptr_2.2.1           crayon_1.5.3          
@@ -688,16 +688,16 @@ sessionInfo()
     ## [40] cachem_1.1.0           limma_3.68.5           reformulas_0.4.4      
     ## [43] rpart_4.1.27           boot_1.3-32            nlme_3.1-171          
     ## [46] tidyselect_1.2.1       digest_0.6.39          stringi_1.8.9         
-    ## [49] purrr_1.2.2            labeling_0.4.3         operator.tools_1.6.3.1
+    ## [49] purrr_1.3.0            labeling_0.4.3         operator.tools_1.6.3.1
     ## [52] splines_4.6.2          Rfit_0.27.0            fastmap_1.2.0         
     ## [55] grid_4.6.2             cli_3.6.6              magrittr_2.0.5        
     ## [58] utf8_1.2.6             broom_1.0.13           withr_3.0.3           
     ## [61] backports_1.5.1        prettyunits_1.2.0      scales_1.4.0          
     ## [64] logistf_1.26.1         rmarkdown_2.32         nnet_7.3-21           
     ## [67] otel_0.3.0             lme4_2.1-0             gridExtra_2.3.1       
-    ## [70] ragg_1.5.2             hms_1.1.4              evaluate_1.0.5        
+    ## [70] ragg_1.6.0             hms_1.1.4              evaluate_1.0.5        
     ## [73] UpSetR_1.4.1           knitr_1.52             rbibutils_2.4.1       
     ## [76] mgcv_1.9-4             rlang_1.3.0            Rcpp_1.1.2            
     ## [79] glue_1.8.1             minqa_1.2.8            jsonlite_2.0.0        
-    ## [82] plyr_1.8.9             R6_2.6.1               systemfonts_1.3.5     
+    ## [82] plyr_1.8.9             R6_2.6.1               systemfonts_1.3.6     
     ## [85] fs_2.1.0

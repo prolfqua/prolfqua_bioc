@@ -343,7 +343,7 @@ head(confint(analysis))
 #> 6 2kfAGV~3196 group_Ctrl     -3.52     0.772     8    -5.30    -1.74
 formula(analysis)
 #> medpolish ~ group_
-#> <environment: 0x5cd8608521f8>
+#> <environment: 0x5606bfd67cd0>
 head(nobs(analysis))
 #> # A tibble: 6 × 2
 #>   protein_Id   nobs
@@ -456,36 +456,36 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] prolfqua_1.1.2   BiocStyle_2.40.0
+#> [1] prolfqua_1.1.3   BiocStyle_2.40.0
 #> 
 #> loaded via a namespace (and not attached):
-#>  [1] gtable_0.3.6           xfun_0.63              bslib_0.12.0          
+#>  [1] gtable_0.3.6           xfun_0.64              bslib_0.12.0          
 #>  [4] ggplot2_4.0.5          formula.tools_1.7.1    htmlwidgets_1.6.4     
 #>  [7] ggrepel_0.9.8          lattice_0.23-1         limpa_1.4.2           
-#> [10] numDeriv_2016.8-1.1    Rdpack_2.6.6           vctrs_0.7.3           
+#> [10] numDeriv_2016.8-1.1    Rdpack_2.6.6           vctrs_0.7.4           
 #> [13] tools_4.6.2            generics_0.1.4         tibble_3.3.1          
 #> [16] pkgconfig_2.0.3        Matrix_1.7-6           data.table_1.18.6.1   
 #> [19] RColorBrewer_1.1-3     S7_1.0.1               desc_1.4.3            
 #> [22] lifecycle_1.0.5        compiler_4.6.2         farver_2.1.2          
 #> [25] stringr_1.6.0          textshaping_1.1.0      progress_1.2.3        
-#> [28] statmod_1.5.2          lmerTest_3.2-1         htmltools_0.5.9       
+#> [28] statmod_1.5.3          lmerTest_3.2-1         htmltools_0.5.9       
 #> [31] sass_0.5.0             yaml_2.3.12            mice_3.20.0           
 #> [34] nloptr_2.2.1           pillar_1.11.1          pkgdown_2.2.1         
 #> [37] crayon_1.5.3           jquerylib_0.1.4        tidyr_1.3.2           
 #> [40] MASS_7.3-66            cachem_1.1.0           limma_3.68.5          
 #> [43] reformulas_0.4.4       boot_1.3-32            rpart_4.1.27          
 #> [46] nlme_3.1-171           tidyselect_1.2.1       digest_0.6.39         
-#> [49] stringi_1.8.9          dplyr_1.2.1            purrr_1.2.2           
+#> [49] stringi_1.8.9          dplyr_1.2.1            purrr_1.3.0           
 #> [52] bookdown_0.48          labeling_0.4.3         splines_4.6.2         
 #> [55] operator.tools_1.6.3.1 Rfit_0.27.0            fastmap_1.2.0         
 #> [58] grid_4.6.2             cli_3.6.6              magrittr_2.0.5        
 #> [61] utf8_1.2.6             broom_1.0.13           withr_3.0.3           
 #> [64] prettyunits_1.2.0      scales_1.4.0           backports_1.5.1       
 #> [67] logistf_1.26.1         rmarkdown_2.32         lme4_2.1-0            
-#> [70] nnet_7.3-21            otel_0.3.0             ragg_1.5.2            
+#> [70] nnet_7.3-21            otel_0.3.0             ragg_1.6.0            
 #> [73] hms_1.1.4              evaluate_1.0.5         knitr_1.52            
 #> [76] rbibutils_2.4.1        mgcv_1.9-4             rlang_1.3.0           
-#> [79] Rcpp_1.1.2             glue_1.8.1             BiocManager_1.30.27   
+#> [79] Rcpp_1.1.2             glue_1.8.1             BiocManager_1.30.28   
 #> [82] minqa_1.2.8            jsonlite_2.0.0         R6_2.6.1              
-#> [85] systemfonts_1.3.5      fs_2.1.0
+#> [85] systemfonts_1.3.6      fs_2.1.0
 ```
